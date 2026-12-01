@@ -75,6 +75,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 .mode.soon::after{content:"Coming soon";position:absolute;top:20px;right:-46px;width:178px;transform:rotate(45deg);background:var(--c2);color:var(--ink);text-align:center;font:800 12px/1 Figtree,sans-serif;letter-spacing:.5px;text-transform:uppercase;padding:6px 0;box-shadow:0 2px 6px #0005}
 .c1{--c:var(--c1)}.c2{--c:var(--c2)}.c3{--c:var(--c3)}.c4{--c:var(--c4)}
 #end{max-width:640px;margin:0 auto}
+#ver{position:fixed;right:10px;bottom:8px;z-index:2;font:600 11px/1 Figtree,system-ui,sans-serif;color:#fff;opacity:.28;pointer-events:none;user-select:none}
 .hide{display:none!important}
 @media(min-width:620px) and (max-width:899px){.modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:900px){
@@ -225,8 +226,11 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
  <button id="bHome" style="width:100%">Back to home</button>
 </section>
 </main>
+<div id="ver" aria-hidden="true"></div>
 <script>
+const VERSION="0.1.0"; // bump this each time you publish a new version
 const $=id=>document.getElementById(id);
+$("ver").textContent="v"+VERSION;
 const VIEWS=["home","prep","game","end"];
 const show=v=>{VIEWS.forEach(x=>$(x).classList.toggle("hide",x!==v));$("backBar").classList.toggle("hide",v!=="prep");if(v==="home"||v==="prep")renderProfile()};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
