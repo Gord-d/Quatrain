@@ -45,8 +45,13 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 .hint img{width:88px;height:88px;object-fit:cover;border-radius:14px;flex:0 0 auto}
 .hint img.round,.art img.round{border-radius:50%}
 .rightcol{display:flex;flex-direction:column}
-#ytBlock{flex:1 1 auto;min-height:230px;margin-top:16px;border:1px dashed var(--line);border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;color:var(--mut)}
-#ytBlock.live{border-style:solid;padding:0;background:#000}
+#ytBlock{position:relative;flex:1 1 auto;min-height:230px;margin-top:16px;border:1px dashed var(--line);border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;color:var(--mut)}
+#ytBlock.live{border-style:solid;padding:0}
+#ytBlock.yt{background:#000}
+#ytPlayer{width:100%;height:100%}
+#ytPlayer.off{position:absolute;left:0;top:0;width:100%;height:100%;visibility:hidden}
+.player{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;width:100%;height:100%;min-height:230px;background:var(--panel)}
+.player img{width:120px;height:120px;border-radius:14px;object-fit:cover}
 #ytBlock iframe{width:100%;height:100%;min-height:230px;border:0}
 .art{display:flex;gap:12px;margin:10px 0}.art:empty{display:none}
 .art img{width:96px;height:96px;object-fit:cover;border-radius:14px}
@@ -132,7 +137,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
  <p id="homeMsg" class="status" role="status"></p>
  <details class="mut" style="margin-top:14px"><summary>Full songs on YouTube (optional)</summary>
   <div class="panel" style="margin-top:10px">
-   <p>Every solo round already plays the song in the box under End game (usually a 30-second preview). With a free YouTube API key, it plays the full song instead, starting at about where your four lines were.</p>
+   <p>Every solo round loads a 30-second preview in the box under End game and starts it when the round ends. With a free YouTube API key, it plays the full song instead, starting at about where your four lines were.</p>
    <p class="mut">1. Open console.cloud.google.com and create a project. 2. Turn on “YouTube Data API v3”. 3. Create an API key under Credentials and limit it to your site’s address. 4. Paste it below. It’s free for light use (roughly 100 searches a day, shared by whoever uses that key), but check Google’s current terms. The key and the video IDs it finds are saved in this browser only.</p>
    <div class="row"><input id="ytKeyIn" type="password" placeholder="YouTube API key" aria-label="YouTube API key" autocomplete="off"><button id="ytSave">Save</button><button class="quiet" id="ytRemove">Remove</button></div>
    <p id="ytMsg" class="status" role="status"></p>
@@ -199,12 +204,11 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
    <div id="reveal" class="panel hide">
     <div id="rmsg"></div>
     <div id="art" class="art"></div>
-    <div id="clip" class="hide" style="margin:10px 0"></div>
     <div class="row"><button id="next">Next song</button></div>
     <p id="wait" class="mut hide" style="margin:10px 0 0">Waiting for the other players…</p>
    </div>
    <div class="row" style="margin-top:18px"><button class="quiet" id="bEnd"></button></div>
-   <div id="ytBlock" class="hide"></div>
+   <div id="ytBlock" class="hide"><div id="ytMsg"></div><div id="ytPlayer" class="off"></div></div>
   </div>
  </div>
 </section>
@@ -329,7 +333,7 @@ function beginGame(rounds,secs){
 let TOK=0;
 async function playRound(n){
  const tok=++TOK; // a newer round invalidates any slower, older one
- clearInterval(G.t);stopClip();resetYT();G.round=n;G.result=false;G.song=null;
+ clearInterval(G.t);resetYT();G.round=n;G.result=false;G.song=null;
  $("reveal").classList.add("hide");$("inputs").classList.add("hide");$("wait").classList.add("hide");
  $("lyr").textContent="Finding a song…";$("gt").value="";$("hints").textContent="";$("art").innerHTML="";$("note").textContent="";closeSug();
  drawHud();
@@ -349,7 +353,7 @@ async function playRound(n){
  if(!ex){G.exhausted=true;$("lyr").textContent="No more songs with lyrics found.";$("rmsg").textContent="You’re out of songs.";return afterRound()}
  G.song=song;G.att=3;G.left=G.secs;
  const words=song.title.replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,"").trim().split(/\s+/).length;
- G.words=words;G.media=null;drawHints();loadMedia(song);
+ G.words=words;G.media=null;drawHints();loadMedia(song);preparePlayer(song);
  $("lyr").innerHTML=ex.split("\n").map((l,i)=>`<span class="ln l${i+1}">${esc(l)}</span>`).join("");$("inputs").classList.remove("hide");$("gt").focus();
  drawHud();
  G.t=setInterval(()=>{G.left--;drawHud();if(G.left<=0)wrong(true)},1000); // timer runs per guess
@@ -394,7 +398,7 @@ function endRound(ok,pts,timeout,skipped){
  const s=G.song;
  $("inputs").classList.add("hide");
  $("rmsg").innerHTML=`<p class="verdict ${ok?"ok":"err"}">${ok?`Correct! +${pts}`:skipped?"Skipped":timeout?"Time’s up":"Out of attempts"}</p><p><b>${esc(s.title)}</b>${s.artist?" by "+esc(s.artist):""}</p>${s.album?`<p class="mut">${esc(s.album)}</p>`:""}`;
- G.log.push({s,ok});afterRound();drawArt();playYouTube(s);
+ G.log.push({s,ok});afterRound();drawArt();startPlayer();
 }
 function afterRound(){
  G.result=true;$("reveal").classList.remove("hide");
@@ -411,7 +415,7 @@ function onNext(){ // solo only
  if(G.round>=G.total||G.exhausted)finishGame([{name:myName(),score:G.score}]);else playRound(G.round+1);
 }
 function finishGame(scores){
- clearInterval(G.t);recordGame();
+ clearInterval(G.t);resetYT();recordGame();
  const F={mode,scores:scores.length?scores:[{name:myName(),score:G.score}],log:G.log||[],skipped:G.skipped||0,myScore:G.score||0};
  wipe();G={};renderEnd(F);show("end");
 }
@@ -683,22 +687,6 @@ async function findClip(song){
  }catch(e){}
  clipCache.set(key,hit);return hit;
 }
-function stopClip(){clipTok++;const a=$("clipAudio");if(a)a.pause();$("clip").classList.add("hide");$("clip").innerHTML=""}
-async function showClip(song){
- if(mode!=="solo"||!song)return;
- const el=$("clip"),tok=++clipTok,yt="https://www.youtube.com/results?search_query="+encodeURIComponent(song.title+" "+(song.artist||""));
- el.classList.remove("hide");el.innerHTML='<span class="mut">Finding a clip…</span>';
- let hit=await findClip(song);
- if(!hit){const m=await findMedia(song);if(m.preview)hit={previewUrl:m.preview,trackViewUrl:m.link,from:"Deezer"}}
- if(tok!==clipTok)return; // you already moved on
- const ytLink=`<a href="${esc(yt)}" target="_blank" rel="noopener">YouTube</a>`;
- if(!hit){el.innerHTML=`<span class="mut">No clip found.</span> Search on ${ytLink}`;return}
- el.innerHTML=`<button class="quiet" id="clipBtn" type="button">▶ Play clip</button> <audio id="clipAudio" src="${esc(hit.previewUrl)}" preload="none"></audio> <span class="mut">30-second preview · <a href="${esc(hit.trackViewUrl||yt)}" target="_blank" rel="noopener">Listen on ${hit.from||"Apple Music"}</a> · ${ytLink}</span>`;
- const a=$("clipAudio"),b=$("clipBtn");
- b.onclick=()=>{if(a.paused){a.play().catch(()=>{});b.textContent="⏸ Pause"}else{a.pause();b.textContent="▶ Play clip"}};
- a.onended=()=>{b.textContent="▶ Play clip"};
-}
-
 
 /* ---------- YouTube: full song after the round (solo Random Unlimited only, needs a free API key) ---------- */
 const YTKEY="quatrain:yt",YTIDS="quatrain:ytids";
@@ -706,8 +694,6 @@ const ytKey=()=>{try{return localStorage.getItem(YTKEY)||""}catch(e){return""}};
 const ytIds=()=>{try{return JSON.parse(localStorage.getItem(YTIDS))||{}}catch(e){return{}}};
 const decodeHTML=s=>{const t=document.createElement("textarea");t.innerHTML=s||"";return t.value};
 let ytTok=0;
-function ytBox(html,live){const b=$("ytBlock");b.classList.toggle("live",!!live);b.innerHTML=html}
-function resetYT(){ytTok++;if(mode==="solo")ytBox("The song plays here after the round ends.")}
 async function ytSearch(song,key){
  const first=(song.artist||"").split(/[;,]/)[0];
  const u="https://www.googleapis.com/youtube/v3/search?"+new URLSearchParams({part:"snippet",type:"video",videoEmbeddable:"true",videoCategoryId:"10",maxResults:"8",q:`${cleanT(song.title)} ${first}`,key});
@@ -720,31 +706,66 @@ async function ytSearch(song,key){
  const best=items.find(it=>inTitle(it)&&byArtist(it))||items.find(inTitle);
  return best?best.id.videoId:null;
 }
-async function playYouTube(song){
- if(mode!=="solo"||!song)return;
- const tok=++ytTok,key=ytKey(),sk=songKey(song);
- const link=`<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(song.title+" "+(song.artist||""))}" target="_blank" rel="noopener">Search on YouTube</a>`;
- // 1) full song on YouTube, if a free API key was added on the home screen
- if(key){
-  ytBox("Finding the video…");
-  let id=ytIds()[sk];
+/* The song is found and loaded (hidden) while you play the round, then started the moment the round ends. */
+let P=null;
+const safePlay=a=>{try{const r=a.play();if(r&&r.catch)r.catch(()=>{})}catch(e){}}; // some browsers return nothing, or block autoplay
+const searchLink=s=>`<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(s.title+" "+(s.artist||""))}" target="_blank" rel="noopener">Search on YouTube</a>`;
+function setMsg(html){$("ytMsg").innerHTML=html;$("ytMsg").classList.remove("hide");$("ytPlayer").classList.add("off");$("ytBlock").classList.remove("live","yt","audio")}
+function showPlayer(kind){$("ytMsg").classList.add("hide");$("ytPlayer").classList.remove("off");$("ytBlock").classList.add("live",kind)}
+function resetYT(){ytTok++;P=null;$("ytPlayer").innerHTML="";$("ytPlayer").className="off";if(mode==="solo")setMsg("The song plays here after the round ends.")}
+function buildYT(mine,id){
+ const f=document.createElement("iframe");
+ f.src=`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?enablejsapi=1&rel=0&playsinline=1&start=${mine.song.startAt||0}`+(/^https?:/.test(location.protocol)?`&origin=${encodeURIComponent(location.origin)}`:"");
+ f.title="Song playback";f.allow="autoplay; encrypted-media; picture-in-picture";f.setAttribute("allowfullscreen","");
+ f.addEventListener("load",()=>{try{f.contentWindow.postMessage(JSON.stringify({event:"listening",id:1,channel:"widget"}),"*")}catch(e){}});
+ $("ytPlayer").className="yt off";$("ytPlayer").appendChild(f);mine.kind="yt";mine.frame=f;
+}
+function buildAudio(mine,src,m,c){
+ const link=(c&&c.trackViewUrl)||m.link||"",from=c&&c.previewUrl?"Apple Music":"Deezer";
+ $("ytPlayer").className="audio off";
+ $("ytPlayer").innerHTML=`<div class="player">${imgTag(m.albumImg)}<button id="ppBtn" type="button">▶ Play</button><audio id="ppAudio" preload="auto" src="${esc(src)}"></audio><span class="mut">30-second preview${link?` · <a href="${esc(link)}" target="_blank" rel="noopener">Listen on ${from}</a>`:""}</span></div>`;
+ const a=$("ppAudio"),b=$("ppBtn");
+ b.onclick=()=>{if(a.paused)safePlay(a);else a.pause()};
+ a.onplay=()=>{b.textContent="⏸ Pause"};a.onpause=a.onended=()=>{b.textContent="▶ Play"};
+ mine.kind="audio";mine.audio=a;
+}
+function preparePlayer(song){
+ if(mode!=="solo")return;
+ const tok=++ytTok,mine=P={tok,song,ready:false,ended:false,kind:""};
+ (async()=>{
   try{
-   if(!id){id=await ytSearch(song,key);
-    if(id){const c=ytIds();c[sk]=id;try{localStorage.setItem(YTIDS,JSON.stringify(c))}catch(e){}}}
-  }catch(e){id=null}
+   const key=ytKey(),sk=songKey(song);
+   if(key){ // full song on YouTube, if a free API key was added on the home screen
+    let id=ytIds()[sk];
+    try{if(!id){id=await ytSearch(song,key);if(id){const c=ytIds();c[sk]=id;try{localStorage.setItem(YTIDS,JSON.stringify(c))}catch(e){}}}}catch(e){id=null}
+    if(tok!==ytTok)return;
+    if(id)buildYT(mine,id);
+   }
+   if(!mine.kind){ // no key needed: a 30-second preview from Apple or Deezer
+    const [m,c]=await Promise.all([findMedia(song),findClip(song)]);
+    if(tok!==ytTok)return;
+    const src=(c&&c.previewUrl)||m.preview;
+    if(src)buildAudio(mine,src,m,c);
+   }
+  }catch(e){}
   if(tok!==ytTok)return;
-  if(id){ytBox(`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&start=${song.startAt||0}" title="Song playback" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`,true);return}
- }
- // 2) no key needed: Deezer's embeddable player (usually a 30-second preview)
- ytBox("Finding the song…");
- const m=await findMedia(song);
- if(tok!==ytTok)return;
- if(m.deezerId){ytBox(`<iframe src="https://widget.deezer.com/widget/dark/track/${encodeURIComponent(m.deezerId)}?autoplay=true&tracklist=false" title="Song playback" allow="autoplay; encrypted-media; clipboard-write" allowtransparency="true"></iframe>`,true);return}
- // 3) Apple Music's embeddable player
- const c=await findClip(song);
- if(tok!==ytTok)return;
- if(c&&c.trackViewUrl){ytBox(`<iframe src="${esc(c.trackViewUrl.replace("://music.apple.com","://embed.music.apple.com"))}" title="Song playback" allow="autoplay; encrypted-media" style="min-height:175px"></iframe>`,true);return}
- ytBox(`<div>Couldn’t find this song to play.<br>${link}</div>`);
+  mine.ready=true;if(mine.ended)startPlayer();
+ })();
+}
+const ytCmd=(f,func)=>{try{f.contentWindow.postMessage(JSON.stringify({event:"command",func,args:""}),"*")}catch(e){}};
+window.addEventListener("message",e=>{
+ if(!P||P.kind!=="yt"||!P.frame||e.source!==P.frame.contentWindow)return;
+ try{const d=JSON.parse(e.data);if((d.event==="onStateChange"&&d.info===1)||(d.event==="infoDelivery"&&d.info&&d.info.playerState===1))P.playing=true}catch(x){}
+});
+function startPlayer(){ // called when the round ends
+ if(mode!=="solo"||!P)return;
+ const mine=P;mine.ended=true;
+ if(!mine.ready){setMsg("Finding the song…");return}
+ if(mine.kind==="yt"){
+  showPlayer("yt");let n=0; // keep asking it to play until it reports playing (or give up and leave the play button)
+  const t=setInterval(()=>{if(mine!==P||mine.playing||++n>16){clearInterval(t);return}ytCmd(mine.frame,"playVideo")},500);
+ }else if(mine.kind==="audio"){showPlayer("audio");safePlay(mine.audio)}
+ else setMsg(`<div>Couldn’t find this song to play.<br>${searchLink(mine.song)}</div>`);
 }
 function ytSettingsInit(){$("ytKeyIn").value="";$("ytKeyIn").placeholder=ytKey()?"Saved on this device":"YouTube API key"}
 $("ytSave").onclick=()=>{const k=$("ytKeyIn").value.trim(),m=$("ytMsg");
