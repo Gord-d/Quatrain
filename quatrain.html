@@ -1,0 +1,820 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quatrain</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#121224;--panel:#1c1c36;--line:#383862;--text:#f3f0e8;--mut:#a9a7c9;--paper:#f6f1e6;--ink:#121224;--c1:#ff5d73;--c2:#ffb627;--c3:#35d0a0;--c4:#8b7bff;--hi:#ffb627;--good:#6ee7b7;--bad:#ff8a97}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 "Source Sans 3",system-ui,sans-serif;min-height:100vh}
+.bg{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+main{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:24px 18px 60px}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:4px}
+.brand h1{margin:0;font:800 clamp(36px,5vw,56px)/1 Figtree,system-ui,sans-serif;letter-spacing:-1.5px}
+.lead{color:var(--mut);margin:0 0 26px;font-size:18px}
+.two{display:block}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.panel h2{margin:0 0 8px;font-size:18px}
+p{margin:0 0 10px}.mut{color:var(--mut);font-size:14px}
+a{color:var(--hi)}
+input[type=text],input[type=number],textarea,select{width:100%;padding:13px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit}
+textarea{min-height:110px;resize:vertical}
+:focus-visible{outline:3px solid var(--hi);outline-offset:2px}
+button{background:var(--hi);color:var(--ink);border:0;border-radius:9px;padding:13px 20px;font:700 16px Figtree,sans-serif;cursor:pointer}
+button.quiet{background:transparent;color:var(--text);border:1px solid var(--line)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:end;margin-top:10px}.row>*{flex:1}.row>button{flex:0 0 auto}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+.status{font-size:15px;margin-top:10px}.ok{color:var(--good)}.err{color:var(--bad)}
+.hud{display:flex;justify-content:space-between;align-items:baseline;color:var(--mut);font-size:15px;margin-bottom:8px}
+#tm{font:700 22px Figtree,system-ui,sans-serif;color:var(--text)}
+.board{color:var(--mut);font-size:14px;margin-bottom:14px;min-height:1.4em}
+.gamegrid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px;align-items:start}
+.card{margin-bottom:18px}
+.card p{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:12px;font:700 22px/1.3 Figtree,system-ui,sans-serif;color:var(--text)}
+.ln{display:block;width:fit-content;max-width:100%;padding:13px 22px;border-radius:18px;background:var(--c);color:var(--ink)}
+.l1{--c:var(--c1)}.l2{--c:var(--c2)}.l3{--c:var(--c3)}.l4{--c:var(--c4)}
+.hintgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-bottom:14px}
+.hint{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;min-height:96px}
+.hint.locked{border-style:dashed;background:transparent;color:var(--mut)}
+.hl{display:block;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:var(--mut);margin-bottom:4px}
+.hv{display:block;font:700 20px/1.25 Figtree,system-ui,sans-serif;overflow-wrap:anywhere}
+.hint.locked .hv{font-size:15px;font-weight:600}
+.hint img{width:88px;height:88px;object-fit:cover;border-radius:14px;flex:0 0 auto}
+.hint img.round,.art img.round{border-radius:50%}
+.rightcol{display:flex;flex-direction:column}
+#ytBlock{flex:1 1 auto;min-height:230px;margin-top:16px;border:1px dashed var(--line);border-radius:14px;overflow:hidden;display:flex;align-items:center;justify-content:center;text-align:center;padding:18px;color:var(--mut)}
+#ytBlock.live{border-style:solid;padding:0;background:#000}
+#ytBlock iframe{width:100%;height:100%;min-height:230px;border:0}
+.art{display:flex;gap:12px;margin:10px 0}.art:empty{display:none}
+.art img{width:96px;height:96px;object-fit:cover;border-radius:14px}
+.verdict{font-size:20px;font-weight:700;margin-bottom:6px}
+.code{font:700 42px Figtree,system-ui,sans-serif;letter-spacing:8px;color:var(--hi)}
+.pl div{padding:6px 0;border-bottom:1px solid var(--line)}
+.sugwrap{position:relative}
+#sug{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--panel);border:1px solid var(--line);border-radius:9px;max-height:240px;overflow:auto;z-index:5}
+#sug div{padding:11px 13px;cursor:pointer}
+#sug div.on,#sug div:hover{background:var(--line)}
+.chk{display:flex!important;align-items:center;gap:8px;cursor:pointer}
+.who{display:flex;align-items:center;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.who label{margin:0;font-size:15px;color:var(--text)}.who input{max-width:260px}
+.modes{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.mode{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-top:7px solid var(--c);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:6px;min-height:210px}
+.mode h2{margin:0;font:800 26px/1.1 Figtree,system-ui,sans-serif}
+.mode p{color:var(--mut);margin:0 0 8px}
+.mode .acts{margin-top:auto}
+.mode .row{margin-top:8px}
+.mode.soon{opacity:.62}
+.mode.soon::after{content:"Coming soon";position:absolute;top:20px;right:-46px;width:178px;transform:rotate(45deg);background:var(--c2);color:var(--ink);text-align:center;font:800 12px/1 Figtree,sans-serif;letter-spacing:.5px;text-transform:uppercase;padding:6px 0;box-shadow:0 2px 6px #0005}
+.c1{--c:var(--c1)}.c2{--c:var(--c2)}.c3{--c:var(--c3)}.c4{--c:var(--c4)}
+#end{max-width:640px;margin:0 auto}
+.hide{display:none!important}
+@media(min-width:620px) and (max-width:899px){.modes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:900px){
+ main{padding-top:40px}
+ .two{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;align-items:start}
+ .gamegrid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:stretch}
+ .modes{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .card p{font-size:clamp(24px,2.5vw,32px)}
+ .hintgrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .hint{flex-direction:column;align-items:flex-start;justify-content:flex-start;min-height:210px;padding:18px}
+ .hint img{width:104px;height:104px}
+}
+@media(prefers-reduced-motion:no-preference){.ln{animation:in .25s ease-out}@keyframes in{from{opacity:0;transform:translateX(-8px)}to{opacity:1;transform:none}}}
+</style></head><body>
+<svg class="bg" id="bg" aria-hidden="true"></svg>
+<main>
+<div class="brand">
+ <svg width="46" height="38" viewBox="0 0 34 28" aria-hidden="true"><rect y="0" width="30" height="4" rx="2" fill="#ff5d73"/><rect y="8" width="22" height="4" rx="2" fill="#ffb627"/><rect y="16" width="34" height="4" rx="2" fill="#35d0a0"/><rect y="24" width="16" height="4" rx="2" fill="#8b7bff"/></svg>
+ <h1>Quatrain</h1>
+</div>
+<p class="lead">Name the song from four lines of lyrics.</p>
+
+<!-- HOME -->
+<section id="home">
+ <div class="who"><label for="name">Your name</label><input id="name" type="text" maxlength="16" placeholder="Player" autocomplete="off">
+  <label class="chk"><input type="checkbox" id="remember"> Remember me on this device</label></div>
+ <p id="stats" class="mut" style="margin:-8px 0 16px"></p>
+ <div class="modes">
+  <div class="mode c1">
+   <h2>Solo</h2>
+   <p>Play your own playlist at your own pace. Pick the number of rounds, or go endless.</p>
+   <div class="acts"><button id="bSolo" style="width:100%">Play solo</button></div>
+  </div>
+  <div class="mode c2">
+   <h2>Versus</h2>
+   <p>Up to 4 players, each with their own playlist. Highest score wins.</p>
+   <div class="acts">
+    <button id="bHost" style="width:100%">Host a game</button>
+    <div class="row"><input id="code" type="text" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" style="text-transform:uppercase"><button id="bJoin" class="quiet">Join</button></div>
+   </div>
+  </div>
+  <div class="mode c3">
+   <h2>Random Unlimited</h2>
+   <p>No setup. Endless songs from the built-in list, plus songs from your own games when Remember me is on.</p>
+   <div class="acts"><button id="bUnlimited" style="width:100%" disabled>Start</button><p id="unlimNote" class="mut" style="margin:8px 0 0">Looking for the built-in song list…</p></div>
+  </div>
+  <div class="mode c4 soon" aria-disabled="true">
+   <h2>Mixed</h2>
+   <p>Everyone adds songs to one pool. Guess whose playlist each song came from.</p>
+  </div>
+  <div class="mode c1 soon" aria-disabled="true">
+   <h2>Daily Quatrain</h2>
+   <p>One shared puzzle a day. Same four lines for everyone, so you can compare scores.</p>
+  </div>
+  <div class="mode c2 soon" aria-disabled="true">
+   <h2>Survival</h2>
+   <p>One wrong answer and you’re out. How long can you last?</p>
+  </div>
+ </div>
+ <p id="homeMsg" class="status" role="status"></p>
+ <details class="mut" style="margin-top:14px"><summary>Full songs on YouTube (optional)</summary>
+  <div class="panel" style="margin-top:10px">
+   <p>Every solo round already plays the song in the box under End game (usually a 30-second preview). With a free YouTube API key, it plays the full song instead, starting at about where your four lines were.</p>
+   <p class="mut">1. Open console.cloud.google.com and create a project. 2. Turn on “YouTube Data API v3”. 3. Create an API key under Credentials and limit it to your site’s address. 4. Paste it below. It’s free for light use (roughly 100 searches a day, shared by whoever uses that key), but check Google’s current terms. The key and the video IDs it finds are saved in this browser only.</p>
+   <div class="row"><input id="ytKeyIn" type="password" placeholder="YouTube API key" aria-label="YouTube API key" autocomplete="off"><button id="ytSave">Save</button><button class="quiet" id="ytRemove">Remove</button></div>
+   <p id="ytMsg" class="status" role="status"></p>
+  </div>
+ </details>
+ <p class="mut" style="margin-top:14px">Nothing is saved unless you tick Remember me, and then only on this device. Game and room data are deleted when a game ends.</p>
+</section>
+
+<div id="backBar" class="hide" style="margin-bottom:14px"><button class="quiet" id="bBack">← Back</button></div>
+
+<!-- PREP / LOBBY -->
+<section id="prep" class="two hide">
+ <div>
+  <div id="lobbyBox" class="panel hide">
+   <p class="mut" style="margin:0">Room code (share it with friends)</p>
+   <div class="code" id="rc"></div>
+   <div class="pl" id="plist"></div>
+  </div>
+  <div class="panel">
+   <h2>Add your playlist</h2>
+   <p>1. Open <a href="https://exportify.net" target="_blank" rel="noopener">exportify.net</a>, log in with Spotify, and export your playlist as a CSV.</p>
+   <p>2. Upload the CSV here, or paste songs as “Title - Artist” (optionally “Title - Artist - Album”), one per line.</p>
+   <input type="file" id="file" accept=".csv,.txt" aria-label="Upload CSV">
+   <div style="margin-top:10px"><textarea id="list" aria-label="Paste songs" placeholder="Bohemian Rhapsody - Queen&#10;Mr. Brightside - The Killers"></textarea></div>
+   <div class="row"><button class="quiet" id="bAdd">Add songs</button><button class="quiet" id="bClear">Clear songs</button></div>
+   <div class="row"><button class="quiet hide" id="bBuiltin" style="flex:1"></button></div>
+   <div id="saved" class="hide" style="margin-top:12px"><label for="plSel">Your saved playlists</label>
+    <div class="row"><select id="plSel"></select><button class="quiet" id="plLoad">Load</button><button class="quiet" id="plDel">Delete</button></div></div>
+   <div id="saveBox" class="row hide"><input id="plName" type="text" maxlength="40" placeholder="Name this list to save it" aria-label="Playlist name"><button class="quiet" id="plSave">Save list</button></div>
+   <p id="cnt" class="status">0 songs loaded.</p>
+  </div>
+ </div>
+ <div>
+  <div id="settings" class="panel">
+   <h2>Game settings</h2>
+   <div class="row">
+    <div><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" value="10"></div>
+    <div><label for="secs">Seconds per guess</label><input id="secs" type="number" min="5" max="120" value="30"></div>
+   </div>
+   <label style="display:flex;gap:8px;align-items:center;margin:12px 0 0;font-size:15px;color:var(--text)"><input type="checkbox" id="endless"> Endless: play until the game is ended</label>
+  </div>
+  <button id="bStart" style="width:100%"></button>
+  <p id="waitHost" class="mut hide" style="margin-top:10px">Waiting for the host to start…</p>
+  <p id="prepMsg" class="status" role="status"></p>
+ </div>
+</section>
+
+<!-- GAME -->
+<section id="game" class="hide">
+ <div class="hud"><span id="rn"></span><span id="tm"></span><span id="sc"></span></div>
+ <div class="mut" id="poolNote" style="min-height:1.3em" role="status"></div>
+ <div class="board" id="board"></div>
+ <div class="gamegrid">
+  <div>
+   <div class="card"><p id="lyr">Finding a song…</p></div>
+   <div class="hintgrid" id="hints"></div>
+  </div>
+  <div class="rightcol">
+   <div id="inputs" class="hide">
+    <div class="sugwrap"><input type="text" id="gt" aria-label="Song title" placeholder="Search or type the song title" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug"><div id="sug" role="listbox" class="hide"></div></div>
+    <div class="row"><button id="go" style="flex:1">Guess</button><button id="skip" class="quiet" style="flex:1">Skip guess</button></div>
+    <p class="mut" style="margin-top:10px"><span id="att"></span> <span id="note" class="err"></span></p>
+   </div>
+   <div id="reveal" class="panel hide">
+    <div id="rmsg"></div>
+    <div id="art" class="art"></div>
+    <div id="clip" class="hide" style="margin:10px 0"></div>
+    <div class="row"><button id="next">Next song</button></div>
+    <p id="wait" class="mut hide" style="margin:10px 0 0">Waiting for the other players…</p>
+   </div>
+   <div class="row" style="margin-top:18px"><button class="quiet" id="bEnd"></button></div>
+   <div id="ytBlock" class="hide"></div>
+  </div>
+ </div>
+</section>
+
+<!-- END -->
+<section id="end" class="hide">
+ <div class="panel">
+  <h2 id="endHead">Game over</h2>
+  <div id="rank"></div>
+  <p id="endStats" class="mut" style="margin-top:10px"></p>
+  <div id="endLog"></div>
+ </div>
+ <p class="mut">Session ended. Your playlist and room data were deleted and the room was closed.</p>
+ <button id="bHome" style="width:100%">Back to home</button>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const VIEWS=["home","prep","game","end"];
+const show=v=>{VIEWS.forEach(x=>$(x).classList.toggle("hide",x!==v));$("backBar").classList.toggle("hide",v!=="prep");if(v==="home"||v==="prep")renderProfile()};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const myName=()=>($("name").value.trim()||"Player").slice(0,16);
+
+let songs=[],net=null,mode="solo",players=[],G={};
+
+/* ---------- songs: parsing and matching ---------- */
+function norm(s){return(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,"").replace(/&/g,"and").replace(/[^a-z0-9 ]/g,"").replace(/\s+/g," ").trim()}
+function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));return d[a.length][b.length]}
+function close(g,t){g=norm(g).replace(/^the /,"");t=norm(t).replace(/^the /,"");if(!g||!t)return false;return g==t||lev(g,t)<=Math.floor(t.length*.15)}
+const stripFeat=t=>(t||"").replace(/\s(feat\.?|ft\.?|featuring)\s.*$/i,"");
+/* Same song = same cleaned title + same first artist. The album is ignored, so a single that later
+   joined an album (or a remaster, "- Single Version", "(feat. X)") counts as one song. */
+function songKey(s){return norm(stripFeat(s.title))+"|"+norm((s.artist||"").split(/[;,]/)[0])}
+/* When two versions have different albums, keep the real album over a single (used for the album hint). */
+function albumScore(a,title){if(!a)return 0;return norm(a)===norm(title)||/\bsingle\b/i.test(a)?1:2}
+function merge(a,b){
+ const idx=new Map(a.map((s,i)=>[songKey(s),i])),out=[...a];
+ for(const s of b){const k=songKey(s),i=idx.get(k);
+  if(i===undefined){idx.set(k,out.length);out.push(s)}
+  else if(albumScore(s.album,s.title)>albumScore(out[i].album,out[i].title))out[i]={...out[i],album:s.album};
+ }
+ return out}
+function csvRows(t){const rows=[];let r=[],c="",q=false;for(let i=0;i<t.length;i++){const ch=t[i];if(q){if(ch=='"'){if(t[i+1]=='"'){c+='"';i++}else q=false}else c+=ch}else if(ch=='"')q=true;else if(ch==","){r.push(c);c=""}else if(ch=="\n"){r.push(c);rows.push(r);r=[];c=""}else if(ch!="\r")c+=ch}if(c||r.length){r.push(c);rows.push(r)}return rows}
+function parseSongs(text,raw){
+ const t=text.trim(),out=[];
+ if(/^"?(Track URI|Track Name)/i.test(t)){
+  const rows=csvRows(t),h=rows[0].map(x=>x.toLowerCase());
+  const ti=h.findIndex(x=>x.startsWith("track name")),ai=h.findIndex(x=>x.startsWith("artist name")),li=h.findIndex(x=>x.startsWith("album name"));
+  for(const r of rows.slice(1))if(r[ti])out.push({title:r[ti],artist:(r[ai]||"").split(/[;,]/)[0].trim(),album:li>=0?(r[li]||"").trim():""});
+ }else for(const l of t.split("\n")){
+  const s=l.trim();if(!s)continue;
+  let m=s.split(/\s+[-–—]\s+|\t/);if(m.length<2)m=s.split(/\s+by\s+/i);
+  out.push({title:m[0].trim(),artist:(m[1]||"").trim(),album:(m[2]||"").trim()});
+ }
+
+ return raw?out:merge([],out);
+}
+function songsChanged(){
+ $("cnt").textContent=`${songs.length.toLocaleString()} song${songs.length==1?"":"s"} loaded.`;
+ if(net){ if(net.isHost){const me=players.find(p=>p.id==="host");if(me)me.songs=songs.length;pushLobby()} else if(net.conn&&net.conn.open)net.conn.send({t:"songs",n:songs.length}); }
+
+ refreshStart();renderProfile();
+}
+function addText(text){
+ const found=parseSongs(text);
+ if(!found.length){$("prepMsg").className="status err";$("prepMsg").textContent="No songs found in that file or text.";return}
+ songs=merge(songs,found);$("prepMsg").textContent="";$("list").value="";songsChanged();
+}
+
+/* ---------- lyrics (LRCLIB, free, no key) ---------- */
+async function getJSON(url){const c=new AbortController(),to=setTimeout(()=>c.abort(),8000);try{const r=await fetch(url,{signal:c.signal});return r.ok?await r.json():null}catch(e){return null}finally{clearTimeout(to)}}
+async function fetchLyrics(s0){
+ const s={...s0,title:norm(stripFeat(s0.title))?stripFeat(s0.title).replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,"").trim()||s0.title:s0.title};
+ if(s.artist){const d=await getJSON("https://lrclib.net/api/get?"+new URLSearchParams({track_name:s.title,artist_name:s.artist}));if(d&&d.plainLyrics)return{lyrics:d.plainLyrics,album:d.albumName||"",synced:d.syncedLyrics||""}}
+ const q=s.artist?new URLSearchParams({track_name:s.title,artist_name:s.artist}):new URLSearchParams({q:s.title});
+ const list=await getJSON("https://lrclib.net/api/search?"+q);if(!Array.isArray(list))return null;
+ const hit=list.find(x=>x.plainLyrics&&close(x.trackName,s.title)&&(!s.artist||norm(x.artistName).includes(norm(s.artist))||norm(s.artist).includes(norm(x.artistName))));
+ return hit?{lyrics:hit.plainLyrics,album:hit.albumName||"",synced:hit.syncedLyrics||""}:null;
+}
+/* Seconds into the song where a lyric line is sung (from LRCLIB's timed lyrics), minus a 3-second lead-in. Approximate. */
+function startTime(synced,line){
+ if(!synced)return 0;const k=s=>(s||"").toLowerCase().replace(/[^a-z0-9]/g,""),t=k(line);if(!t)return 0;
+ for(const row of synced.split("\n")){const m=row.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)$/);
+  if(m&&k(m[3])===t)return Math.max(0,Math.floor(+m[1]*60+ +m[2])-3)}
+ return 0;
+}
+function excerpt(lyrics,title){
+ const lw=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/'/g,"").replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+ const blocks=[];let cur=[];
+ for(const raw of lyrics.replace(/\r/g,"").split("\n")){
+  const l=raw.trim();
+  if(!l){if(cur.length)blocks.push(cur);cur=[]}
+  else if(!/^[\[(].*[\])]$/.test(l)&&l.length>2)cur.push(l);
+ }
+ if(cur.length)blocks.push(cur);
+ // every sliding group of four consecutive lines: 1-4, 2-5, 3-6, ...
+ const wins=[];
+ for(const b of blocks)for(let i=0;i+4<=b.length;i++)wins.push(b.slice(i,i+4));
+ if(!wins.length){const all=blocks.flat();for(let i=0;i+4<=all.length;i++)wins.push(all.slice(i,i+4))}
+ if(!wins.length)return null;
+ const t=lw(title.replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,""));
+ const ok=w=>{
+  const text=lw(w.join(" "));
+  if(t.length>3&&text.includes(t))return false;                       // gives away the title
+  if(new Set(w.map(l=>l.toLowerCase())).size<4)return false;           // a line repeats
+  const c={};for(const x of text.split(" "))if(x.length>=4)c[x]=(c[x]||0)+1;
+  return !Object.values(c).some(n=>n>=3);                              // a word is repeated 3+ times
+ };
+ const good=wins.filter(ok),pool=good.length?good:wins;                // none pass: pick any
+ return pool[Math.floor(Math.random()*pool.length)].join("\n");
+}
+
+/* ---------- game (shared by solo and versus) ---------- */
+function beginGame(rounds,secs){
+ unlimitedMode=skipContribute;$("ytBlock").classList.toggle("hide",mode!=="solo");if(!skipContribute)contributeLocal();skipContribute=false;
+ G={pool:songs.map((_,i)=>i),used:[],last:-1,total:rounds||Infinity,secs,score:0,log:[],skipped:0,round:0,scores:null};
+ show("game");
+ const be=$("bEnd");be.disabled=false;
+ be.textContent=mode==="solo"?"End game":(net&&net.isHost?"End after this round":"Leave game");
+ playRound(1);
+}
+let TOK=0;
+async function playRound(n){
+ const tok=++TOK; // a newer round invalidates any slower, older one
+ clearInterval(G.t);stopClip();resetYT();G.round=n;G.result=false;G.song=null;
+ $("reveal").classList.add("hide");$("inputs").classList.add("hide");$("wait").classList.add("hide");
+ $("lyr").textContent="Finding a song…";$("gt").value="";$("hints").textContent="";$("art").innerHTML="";$("note").textContent="";closeSug();
+ drawHud();
+ let ex=null,song=null;
+ while(!ex){
+  if(!G.pool)return; // session was wiped
+  if(!G.pool.length){if(!G.used.length)break;G.pool=G.used;G.used=[]} // pool empty: used list becomes the new pool
+  let k=Math.floor(Math.random()*G.pool.length);
+  if(G.pool.length>1&&G.pool[k]===G.last)k=(k+1)%G.pool.length;      // no same song twice in a row
+  const i=G.pool.splice(k,1)[0];
+  const r=await fetchLyrics(songs[i]),l=r&&r.lyrics;
+  if(tok!==TOK||!G.pool)return;
+  ex=l?excerpt(l,songs[i].title):null;
+  if(ex){song={...songs[i],album:songs[i].album||(r.album||""),startAt:startTime(r.synced,ex.split("\n")[0])};G.used.push(i);G.last=i}else G.skipped++; // no lyrics: dropped from rotation
+ }
+ if(tok!==TOK||!G.pool||(!net&&mode==="versus"))return; // superseded or session wiped while loading
+ if(!ex){G.exhausted=true;$("lyr").textContent="No more songs with lyrics found.";$("rmsg").textContent="You’re out of songs.";return afterRound()}
+ G.song=song;G.att=3;G.left=G.secs;
+ const words=song.title.replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,"").trim().split(/\s+/).length;
+ G.words=words;G.media=null;drawHints();loadMedia(song);
+ $("lyr").innerHTML=ex.split("\n").map((l,i)=>`<span class="ln l${i+1}">${esc(l)}</span>`).join("");$("inputs").classList.remove("hide");$("gt").focus();
+ drawHud();
+ G.t=setInterval(()=>{G.left--;drawHud();if(G.left<=0)wrong(true)},1000); // timer runs per guess
+}
+function drawHud(){
+ $("rn").textContent=`Round ${G.round}${isFinite(G.total)?"/"+G.total:""}`;
+ $("tm").textContent=G.song&&!G.result?`${Math.max(G.left,0)}s`:"";
+ $("sc").textContent=`Score ${G.score}`;
+ $("skip").textContent=G.att<=1?"Give up":"Skip guess";
+ $("att").textContent=G.att>=0?`${"●".repeat(G.att)}${"○".repeat(Math.max(0,3-G.att))} ${G.att} ${G.att==1?"attempt":"attempts"} left`:"";
+ $("board").textContent=mode==="versus"&&G.scores?G.scores.map(s=>`${s.name} ${s.score}`).join("  ·  "):"";
+}
+function guess(){
+ const s=G.song,g=$("gt").value.trim();if(!s||G.result||!g)return;
+ if(close(g,s.title)){G.score+=G.att;endRound(true,G.att,false)} // 3, 2 or 1 points
+ else wrong(false);
+}
+function wrong(timeout,skipped){ // a wrong guess, a skip, or the timer running out uses up one attempt
+ if(G.result||!G.song)return;
+ G.att--;
+ if(G.att<=0)return endRound(false,0,timeout,skipped);
+ G.left=G.secs;$("gt").value="";closeSug();
+ drawHints();drawHud();
+ $("note").textContent=skipped?"Skipped that guess.":timeout?"Time’s up for that guess.":"Not quite, try again.";
+ $("gt").focus();
+}
+const imgTag=(u,cls)=>u?`<img class="${cls||""}" src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
+function drawHints(){
+ const s=G.song;if(!s){$("hints").innerHTML="";return}
+ const m=G.media||{},aOpen=G.att<=2,bOpen=G.att<=1;
+ $("hints").innerHTML=
+  `<div class="hint"><div><span class="hl">Title</span><span class="hv">${G.words} word${G.words==1?"":"s"}</span></div></div>`+
+  (aOpen?`<div class="hint">${imgTag(m.artistImg,"round")}<div><span class="hl">Artist</span><span class="hv">${esc(s.artist||"not available")}</span></div></div>`
+        :`<div class="hint locked"><div><span class="hl">Artist</span><span class="hv">🔒 Unlocks after one wrong guess</span></div></div>`)+
+  (bOpen?`<div class="hint">${imgTag(m.albumImg)}<div><span class="hl">Album</span><span class="hv">${esc(s.album||"not available")}</span></div></div>`
+        :`<div class="hint locked"><div><span class="hl">Album</span><span class="hv">🔒 Unlocks after two wrong guesses</span></div></div>`);
+}
+function drawArt(){const m=G.media;$("art").innerHTML=G.result&&G.song&&m?imgTag(m.artistImg,"round")+imgTag(m.albumImg):""}
+function loadMedia(song){findMedia(song).then(m=>{if(G.song!==song)return;G.media=m;drawHints();drawArt()})}
+function endRound(ok,pts,timeout,skipped){
+ if(G.result)return;G.result=true;clearInterval(G.t);closeSug();drawHud();
+ const s=G.song;
+ $("inputs").classList.add("hide");
+ $("rmsg").innerHTML=`<p class="verdict ${ok?"ok":"err"}">${ok?`Correct! +${pts}`:skipped?"Skipped":timeout?"Time’s up":"Out of attempts"}</p><p><b>${esc(s.title)}</b>${s.artist?" by "+esc(s.artist):""}</p>${s.album?`<p class="mut">${esc(s.album)}</p>`:""}`;
+ G.log.push({s,ok});afterRound();drawArt();playYouTube(s);
+}
+function afterRound(){
+ G.result=true;$("reveal").classList.remove("hide");
+ if(mode==="solo"){
+  $("wait").classList.add("hide");$("next").classList.remove("hide");
+  $("next").textContent=(G.round>=G.total||G.exhausted)?"See results":"Next song";
+ }else{
+  $("next").classList.add("hide");$("wait").classList.remove("hide");
+  toHost({t:"done",round:G.round,score:G.score});
+ }
+}
+function onNext(){ // solo only
+ if(!G.result)return; // already moving to the next round (stops double clicks)
+ if(G.round>=G.total||G.exhausted)finishGame([{name:myName(),score:G.score}]);else playRound(G.round+1);
+}
+function finishGame(scores){
+ clearInterval(G.t);recordGame();
+ const F={mode,scores:scores.length?scores:[{name:myName(),score:G.score}],log:G.log||[],skipped:G.skipped||0,myScore:G.score||0};
+ wipe();G={};renderEnd(F);show("end");
+}
+function renderEnd(F){
+ const top=F.scores[0],tie=F.scores.length>1&&F.scores[1].score===top.score;
+ $("endHead").textContent=F.mode==="solo"?`${F.myScore} points`:tie?"It’s a tie!":`${top.name} wins!`;
+ $("rank").innerHTML=F.mode==="solo"?"":F.scores.map((s,i)=>`<div>${i+1}. ${esc(s.name)} <b>${s.score}</b></div>`).join("");
+ const right=F.log.filter(l=>l.ok).length;
+ $("endStats").textContent=`You got ${right} of ${F.log.length} right.`+(F.skipped?` ${F.skipped} songs were skipped (no lyrics found).`:"");
+ $("endLog").innerHTML=F.log.map(l=>`<div>${l.ok?"✅":"❌"} ${esc(l.s.title)} <span class="mut">${esc(l.s.artist)}</span></div>`).join("");
+}
+/* Delete everything from the session: connections, playlist, lyrics, round state. */
+function wipe(){
+ clearInterval(G.t);
+ const old=net;net=null;songs=[];players=[];
+ $("list").value="";$("file").value="";$("cnt").textContent="0 songs loaded.";$("prepMsg").textContent="";
+ if(old&&old.peer)setTimeout(()=>{try{old.peer.destroy()}catch(e){}},1500); // brief delay so final messages are delivered
+}
+
+/* ---------- multiplayer (PeerJS: browser to browser, nothing stored) ---------- */
+function toHost(m){if(!net)return;if(net.isHost)hostRecv("host",m);else if(net.conn&&net.conn.open)net.conn.send(m)}
+function broadcast(m){players.forEach(p=>{if(p.conn&&p.conn.open)p.conn.send(m)})}
+function lobbyList(){return players.map(p=>({id:p.id,name:p.name,songs:p.songs}))}
+function pushLobby(){if(!net||!net.isHost)return;broadcast({t:"lobby",players:lobbyList()});renderLobby()}
+function renderLobby(){
+ const me=net&&(net.isHost?"host":net.peer.id);
+ $("plist").innerHTML=players.map(p=>`<div>${esc(p.name)}${p.id===me?" (you)":""}${p.id==="host"?" (host)":""} <span class="mut">${p.songs} songs</span></div>`).join("");
+ refreshStart();
+}
+function refreshStart(){
+ const b=$("bStart");
+ if(mode==="solo"){b.textContent=songs.length<2?"Add songs to start":`Start game with ${songs.length.toLocaleString()} songs`;b.disabled=songs.length<2;return}
+ if(!net||!net.isHost)return;
+ const ready=players.length>=2&&players.every(p=>p.songs>=2);
+ b.disabled=!ready;
+ b.textContent=players.length<2?"Waiting for players to join…":ready?`Start versus game (${players.length} players)`:"Everyone needs to add songs";
+}
+function hostRecv(id,m){
+ const p=players.find(x=>x.id===id);if(!p)return;
+ if(m.t==="songs"){p.songs=+m.n||0;pushLobby()}
+ if(m.t==="done"){p.done=m.round;p.score=m.score;checkRound()}
+}
+function rank(){return players.map(p=>({name:p.name,score:p.score||0})).sort((a,b)=>b.score-a.score)}
+function checkRound(){
+ if(!net||!net.isHost||!net.started)return;
+ while(players.every(p=>(p.done||0)>=net.cur)){
+  const scores=rank();
+  if(net.cur>=net.total){broadcast({t:"end",scores});finishGame(scores);return}
+  net.cur++;broadcast({t:"next",round:net.cur,scores});G.scores=scores;playRound(net.cur);
+  return;
+ }
+}
+function hostGo(){
+ const secs=+$("secs").value||30,rounds=+$("rounds").value||10;
+ const eff=$("endless").checked?0:Math.max(1,rounds); // 0 = endless
+ net.started=true;net.cur=1;net.total=eff||Infinity;
+ players.forEach(p=>{p.score=0;p.done=0});
+ broadcast({t:"start",rounds:eff,secs});beginGame(eff,secs);
+}
+function dropPlayer(id){
+ players=players.filter(p=>p.id!==id);
+ if(!net)return;
+ if(net.started)checkRound();else pushLobby();
+}
+function uniqueName(n){const base=String(n||"Player").slice(0,16);let name=base,i=2;while(players.some(p=>p.name.toLowerCase()===name.toLowerCase()))name=base.slice(0,13)+" "+(i++);return name}
+function newCode(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ";return Array.from({length:4},()=>a[Math.floor(Math.random()*a.length)]).join("")}
+function homeError(msg){wipe();G={};show("home");$("homeMsg").className="status err";$("homeMsg").textContent=msg}
+
+function openPrep(){
+ const versus=mode==="versus",host=net&&net.isHost;
+ show("prep");
+ $("lobbyBox").classList.toggle("hide",!versus);
+ $("settings").classList.toggle("hide",versus&&!host);
+ $("bStart").classList.toggle("hide",versus&&!host);
+ $("waitHost").classList.toggle("hide",!(versus&&!host));
+ if(versus)$("rc").textContent=net.code;
+ $("prepMsg").textContent="";songsChanged();
+}
+function hostRoom(attempt=0){
+ const code=newCode(),peer=new Peer("fourlines-"+code);
+ peer.on("open",()=>{
+  net={peer,isHost:true,code,started:false};
+  players=[{id:"host",name:myName(),songs:songs.length,score:0,done:0}];
+  peer.on("connection",c=>{
+   c.on("data",m=>{
+    if(m.t==="join"){
+     if(!net)return;
+     if(net.started)return c.send({t:"err",msg:"That game has already started."});
+     if(players.length>=4)return c.send({t:"err",msg:"That room is full (4 players max)."});
+     if(!players.find(p=>p.id===c.peer)){players.push({id:c.peer,name:uniqueName(m.name),songs:0,score:0,done:0,conn:c});pushLobby()}
+    }else hostRecv(c.peer,m);
+   });
+   c.on("close",()=>dropPlayer(c.peer));
+  });
+  openPrep();renderLobby();
+ });
+ peer.on("error",e=>{
+  if(e.type==="unavailable-id"&&attempt<5)return hostRoom(attempt+1);
+  if(net)return;homeError(`Couldn’t start a room (${e.type}). Check your connection and try again.`);
+ });
+}
+function joinRoom(code){
+ const peer=new Peer();
+ net={peer,isHost:false,code,conn:null};
+ const fail=setTimeout(()=>{if(net&&!(net.conn&&net.conn.open))homeError("Couldn’t reach that room. Check the code and try again.")},12000);
+ peer.on("open",()=>{
+  const conn=peer.connect("fourlines-"+code,{reliable:true});net.conn=conn;
+  conn.on("open",()=>{clearTimeout(fail);conn.send({t:"join",name:myName()});conn.send({t:"songs",n:songs.length});openPrep()});
+  conn.on("data",m=>{
+   if(!net)return;
+   if(m.t==="lobby"){players=m.players;renderLobby()}
+   else if(m.t==="err")homeError(m.msg);
+   else if(m.t==="start")beginGame(m.rounds,m.secs);
+   else if(m.t==="next"){G.scores=m.scores;playRound(m.round)}
+   else if(m.t==="end")finishGame(m.scores);
+   else if(m.t==="total"){G.total=m.n;drawHud()}
+  });
+  conn.on("close",()=>{if(net)homeError("The host left, so the session ended and your data was deleted.")});
+ });
+ peer.on("error",e=>{clearTimeout(fail);if(net)homeError(e.type==="peer-unavailable"?"Room not found. Check the code.":`Connection problem (${e.type}).`)});
+}
+
+/* ---------- built-in song list (optional songs.csv or songs.txt next to index.html) ---------- */
+let builtin=null;
+async function loadBuiltin(){
+ for(const f of ["songs.csv","songs.txt"]){
+  try{const r=await fetch(f);if(!r.ok)continue;const list=parseSongs(await r.text());
+   if(list.length>1){builtin=list;$("bBuiltin").textContent=`Use the built-in list (${list.length.toLocaleString()} songs)`;$("bBuiltin").classList.remove("hide");
+    updateUnlimited();return}}catch(e){}
+ }
+ updateUnlimited();
+}
+/* Random Unlimited = the built-in songs.csv + songs from your own games (kept on this device while Remember me is on). */
+const poolOf=pr=>(pr&&pr.pool||[]).map(([title,artist,album])=>({title,artist,album}));
+function unlimitedList(){return merge(builtin||[],poolOf(curProfile()))}
+function updateUnlimited(){
+ const mine=poolOf(curProfile()).length,all=unlimitedList().length;
+ $("bUnlimited").disabled=!all;
+ $("unlimNote").textContent=all?`${all.toLocaleString()} songs ready${mine?` (${mine.toLocaleString()} from your games)`:""}.`:"No songs yet. Tick “Remember me” and start a game to build your list, or add a songs.csv file next to this page.";
+}
+let skipContribute=false,unlimitedMode=false;
+function contributeLocal(){ // on Start: add this player's new songs to their Random Unlimited list
+ const pr=curProfile();if(!pr||!songs.length)return;
+ const cur=poolOf(pr),r=merge(cur,songs),added=r.length-cur.length;if(added<=0)return;
+ const old=pr.pool,n=$("poolNote");pr.pool=r.map(s=>[s.title,s.artist,s.album||""]);
+ clearTimeout(contributeLocal.t);contributeLocal.t=setTimeout(()=>n.textContent="",7000);
+ if(!saveDB()){pr.pool=old;n.textContent="Couldn’t update your Random Unlimited list: this browser’s storage is full or blocked.";return}
+ n.textContent=`Added ${added.toLocaleString()} new song${added==1?"":"s"} to your Random Unlimited list.`;
+}
+loadBuiltin();
+
+/* ---------- song search dropdown (titles from your own loaded list) ---------- */
+const sug=$("sug");let sugItems=[],sugIdx=-1,nTitles=[],nLen=-1;
+function closeSug(){sug.classList.add("hide");sug.innerHTML="";sugItems=[];sugIdx=-1;$("gt").setAttribute("aria-expanded","false")}
+function renderSug(){
+ const q=norm($("gt").value);
+ if(!q||G.result||!G.song){closeSug();return}
+ if(nLen!==songs.length){nTitles=songs.map(s=>norm(s.title));nLen=songs.length}
+ const seen=new Set(),pre=[],inc=[];
+ songs.forEach((s,i)=>{const n=nTitles[i];if(!n||seen.has(n))return;seen.add(n);
+  if(n.startsWith(q))pre.push(s.title);else if(n.includes(q))inc.push(s.title)});
+ sugItems=[...pre,...inc].slice(0,8);sugIdx=-1;
+ sug.innerHTML=sugItems.map((t,i)=>`<div role="option" data-i="${i}">${esc(t)}</div>`).join("");
+ sug.classList.toggle("hide",!sugItems.length);
+ $("gt").setAttribute("aria-expanded",String(sugItems.length>0));
+}
+function pickSug(i){$("gt").value=sugItems[i];closeSug();$("gt").focus()}
+function hlSug(){[...sug.children].forEach((c,i)=>{c.classList.toggle("on",i===sugIdx);if(i===sugIdx)c.scrollIntoView({block:"nearest"})})}
+$("gt").addEventListener("input",renderSug);
+$("gt").addEventListener("keydown",e=>{
+ if(sug.classList.contains("hide"))return;
+ if(e.key==="ArrowDown"){e.preventDefault();sugIdx=(sugIdx+1)%sugItems.length;hlSug()}
+ else if(e.key==="ArrowUp"){e.preventDefault();sugIdx=(sugIdx-1+sugItems.length)%sugItems.length;hlSug()}
+ else if(e.key==="Enter"&&sugIdx>=0){e.preventDefault();e.stopPropagation();pickSug(sugIdx)}
+ else if(e.key==="Escape")closeSug();
+});
+sug.addEventListener("pointerdown",e=>{const d=e.target.closest("[data-i]");if(d){e.preventDefault();pickSug(+d.dataset.i)}});
+document.addEventListener("pointerdown",e=>{if(!e.target.closest(".sugwrap"))closeSug()});
+
+
+/* ---------- remembered on this device (localStorage only; nothing leaves the browser) ---------- */
+const DBKEY="quatrain:v1",pkey=n=>n.trim().toLowerCase();
+function loadDB(){try{const d=JSON.parse(localStorage.getItem(DBKEY));return d&&d.profiles?d:{profiles:{},last:""}}catch(e){return{profiles:{},last:""}}}
+function saveDB(){try{localStorage.setItem(DBKEY,JSON.stringify(db));return true}catch(e){return false}}
+let db=loadDB();
+function curProfile(){const raw=$("name").value.trim();return raw?db.profiles[pkey(raw)]||null:null}
+function renderProfile(){
+ const pr=curProfile();
+ $("remember").checked=!!pr;
+ $("stats").textContent=pr?(pr.stats.games?`Games ${pr.stats.games}  ·  Best ${pr.stats.best}  ·  Accuracy ${pr.stats.rounds?Math.round(pr.stats.correct/pr.stats.rounds*100):0}%`:"Saved on this device. Play a game to start your stats."):"";
+ $("saved").classList.toggle("hide",!pr||!pr.playlists.length);
+ $("plSel").innerHTML=pr?pr.playlists.map((l,i)=>`<option value="${i}">${esc(l.name)} (${l.s.length.toLocaleString()})</option>`).join(""):"";
+ $("saveBox").classList.toggle("hide",!pr||!songs.length);
+ updateUnlimited();
+}
+function recordGame(){
+ const pr=curProfile();if(!pr||!G.log||!G.log.length)return;
+ pr.stats.games++;pr.stats.best=Math.max(pr.stats.best,G.score||0);
+ pr.stats.correct+=G.log.filter(l=>l.ok).length;pr.stats.rounds+=G.log.length;saveDB();
+}
+$("name").addEventListener("input",renderProfile);
+$("remember").onchange=()=>{
+ const raw=$("name").value.trim(),k=pkey(raw);
+ if($("remember").checked){
+  if(!raw){$("remember").checked=false;$("homeMsg").className="status err";$("homeMsg").textContent="Type a name first.";return}
+  if(!db.profiles[k])db.profiles[k]={name:raw.slice(0,16),stats:{games:0,best:0,correct:0,rounds:0},playlists:[]};
+  db.last=k;saveDB();$("homeMsg").textContent="";
+ }else if(db.profiles[k]){
+  if(!confirm("Delete your saved stats, playlists and Random Unlimited songs from this device?")){$("remember").checked=true;return}
+  delete db.profiles[k];if(db.last===k)db.last="";saveDB();
+ }
+ renderProfile();
+};
+$("plSave").onclick=()=>{
+ const pr=curProfile(),n=$("plName").value.trim();if(!pr||!n||!songs.length)return;
+ pr.playlists=pr.playlists.filter(l=>l.name.toLowerCase()!==n.toLowerCase());
+ pr.playlists.push({name:n.slice(0,40),s:songs.map(x=>[x.title,x.artist,x.album||""])});
+ const ok=saveDB(),m=$("prepMsg");
+ m.className="status "+(ok?"ok":"err");m.textContent=ok?`Saved “${n}” on this device.`:"Couldn’t save: this browser’s storage is full or blocked.";
+ if(ok)$("plName").value="";renderProfile();
+};
+$("plLoad").onclick=()=>{const pr=curProfile(),l=pr&&pr.playlists[+$("plSel").value];if(!l)return;
+ songs=merge(songs,l.s.map(([title,artist,album])=>({title,artist,album})));songsChanged()};
+$("plDel").onclick=()=>{const pr=curProfile(),i=+$("plSel").value;if(!pr||!pr.playlists[i])return;
+ pr.playlists.splice(i,1);saveDB();renderProfile()};
+if(db.last&&db.profiles[db.last])$("name").value=db.profiles[db.last].name;
+renderProfile();
+
+
+try{localStorage.removeItem("quatrain:owner")}catch(e){} // clear any GitHub token an earlier version may have saved
+
+
+/* ---------- song clip after the answer (solo Random Unlimited only): Apple's free iTunes preview ---------- */
+const clipCache=new Map();let clipTok=0;
+const cleanT=t=>stripFeat(t).replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,"").trim()||t;
+function jsonp(url){ // Deezer and (as a backup) iTunes allow JSONP, which works from any web page
+ return new Promise((res,rej)=>{
+  const cb="qcb"+Date.now()+Math.floor(Math.random()*1e6),s=document.createElement("script");
+  const done=()=>{delete window[cb];s.remove()};
+  window[cb]=d=>{done();res(d)};s.onerror=()=>{done();rej(new Error("jsonp"))};
+  s.src=url+(url.includes("?")?"&":"?")+"callback="+cb;document.head.appendChild(s);
+  setTimeout(()=>{if(window[cb]){done();rej(new Error("timeout"))}},8000);
+ });
+}
+function itunesSearch(term){
+ const url="https://itunes.apple.com/search?"+new URLSearchParams({term,entity:"song",limit:"8"});
+ return fetch(url).then(r=>r.ok?r.json():Promise.reject()).catch(()=>jsonp(url));
+}
+/* Deezer: free, no key. Gives the artist picture, album cover and a backup 30s preview. Images are only shown, never stored. */
+const mediaCache=new Map();
+async function findMedia(song){
+ const key=songKey(song);if(mediaCache.has(key))return mediaCache.get(key);
+ const first=(song.artist||"").split(/[;,]/)[0],a=norm(first);let m={};
+ try{
+  const q=first?`artist:"${first}" track:"${cleanT(song.title)}"`:cleanT(song.title);
+  const d=await jsonp("https://api.deezer.com/search?"+new URLSearchParams({q,limit:"10",output:"jsonp"}));
+  const hit=(d.data||[]).find(t=>close(t.title,song.title)&&(!a||norm(t.artist.name).includes(a)||a.includes(norm(t.artist.name))));
+  if(hit)m={deezerId:hit.id,artistImg:hit.artist.picture_big||hit.artist.picture_medium,albumImg:hit.album.cover_big||hit.album.cover_medium,preview:hit.preview,link:hit.link};
+ }catch(e){}
+ mediaCache.set(key,m);return m;
+}
+async function findClip(song){
+ const key=songKey(song);if(clipCache.has(key))return clipCache.get(key);
+ const first=(song.artist||"").split(/[;,]/)[0],a=norm(first);let hit=null;
+ try{
+  const d=await itunesSearch(cleanT(song.title)+" "+first);
+  // must match BOTH the title and the artist
+  hit=(d.results||[]).find(r=>r.previewUrl&&close(r.trackName,song.title)&&(!a||norm(r.artistName).includes(a)||a.includes(norm(r.artistName))))||null;
+ }catch(e){}
+ clipCache.set(key,hit);return hit;
+}
+function stopClip(){clipTok++;const a=$("clipAudio");if(a)a.pause();$("clip").classList.add("hide");$("clip").innerHTML=""}
+async function showClip(song){
+ if(mode!=="solo"||!song)return;
+ const el=$("clip"),tok=++clipTok,yt="https://www.youtube.com/results?search_query="+encodeURIComponent(song.title+" "+(song.artist||""));
+ el.classList.remove("hide");el.innerHTML='<span class="mut">Finding a clip…</span>';
+ let hit=await findClip(song);
+ if(!hit){const m=await findMedia(song);if(m.preview)hit={previewUrl:m.preview,trackViewUrl:m.link,from:"Deezer"}}
+ if(tok!==clipTok)return; // you already moved on
+ const ytLink=`<a href="${esc(yt)}" target="_blank" rel="noopener">YouTube</a>`;
+ if(!hit){el.innerHTML=`<span class="mut">No clip found.</span> Search on ${ytLink}`;return}
+ el.innerHTML=`<button class="quiet" id="clipBtn" type="button">▶ Play clip</button> <audio id="clipAudio" src="${esc(hit.previewUrl)}" preload="none"></audio> <span class="mut">30-second preview · <a href="${esc(hit.trackViewUrl||yt)}" target="_blank" rel="noopener">Listen on ${hit.from||"Apple Music"}</a> · ${ytLink}</span>`;
+ const a=$("clipAudio"),b=$("clipBtn");
+ b.onclick=()=>{if(a.paused){a.play().catch(()=>{});b.textContent="⏸ Pause"}else{a.pause();b.textContent="▶ Play clip"}};
+ a.onended=()=>{b.textContent="▶ Play clip"};
+}
+
+
+/* ---------- YouTube: full song after the round (solo Random Unlimited only, needs a free API key) ---------- */
+const YTKEY="quatrain:yt",YTIDS="quatrain:ytids";
+const ytKey=()=>{try{return localStorage.getItem(YTKEY)||""}catch(e){return""}};
+const ytIds=()=>{try{return JSON.parse(localStorage.getItem(YTIDS))||{}}catch(e){return{}}};
+const decodeHTML=s=>{const t=document.createElement("textarea");t.innerHTML=s||"";return t.value};
+let ytTok=0;
+function ytBox(html,live){const b=$("ytBlock");b.classList.toggle("live",!!live);b.innerHTML=html}
+function resetYT(){ytTok++;if(mode==="solo")ytBox("The song plays here after the round ends.")}
+async function ytSearch(song,key){
+ const first=(song.artist||"").split(/[;,]/)[0];
+ const u="https://www.googleapis.com/youtube/v3/search?"+new URLSearchParams({part:"snippet",type:"video",videoEmbeddable:"true",videoCategoryId:"10",maxResults:"8",q:`${cleanT(song.title)} ${first}`,key});
+ const r=await fetch(u),d=await r.json();
+ if(!r.ok)throw new Error((d.error&&d.error.errors&&d.error.errors[0]&&d.error.errors[0].reason)||"error");
+ const nt=norm(cleanT(song.title)),na=norm(first),items=d.items||[];
+ const has=(text,ph)=>(" "+text+" ").includes(" "+ph+" "); // whole words only, so a short name can't match inside another word
+ const inTitle=it=>has(norm(decodeHTML(it.snippet.title)),nt);
+ const byArtist=it=>!na||has(norm(decodeHTML(it.snippet.title)),na)||has(norm(decodeHTML(it.snippet.channelTitle)),na);
+ const best=items.find(it=>inTitle(it)&&byArtist(it))||items.find(inTitle);
+ return best?best.id.videoId:null;
+}
+async function playYouTube(song){
+ if(mode!=="solo"||!song)return;
+ const tok=++ytTok,key=ytKey(),sk=songKey(song);
+ const link=`<a href="https://www.youtube.com/results?search_query=${encodeURIComponent(song.title+" "+(song.artist||""))}" target="_blank" rel="noopener">Search on YouTube</a>`;
+ // 1) full song on YouTube, if a free API key was added on the home screen
+ if(key){
+  ytBox("Finding the video…");
+  let id=ytIds()[sk];
+  try{
+   if(!id){id=await ytSearch(song,key);
+    if(id){const c=ytIds();c[sk]=id;try{localStorage.setItem(YTIDS,JSON.stringify(c))}catch(e){}}}
+  }catch(e){id=null}
+  if(tok!==ytTok)return;
+  if(id){ytBox(`<iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&playsinline=1&start=${song.startAt||0}" title="Song playback" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>`,true);return}
+ }
+ // 2) no key needed: Deezer's embeddable player (usually a 30-second preview)
+ ytBox("Finding the song…");
+ const m=await findMedia(song);
+ if(tok!==ytTok)return;
+ if(m.deezerId){ytBox(`<iframe src="https://widget.deezer.com/widget/dark/track/${encodeURIComponent(m.deezerId)}?autoplay=true&tracklist=false" title="Song playback" allow="autoplay; encrypted-media; clipboard-write" allowtransparency="true"></iframe>`,true);return}
+ // 3) Apple Music's embeddable player
+ const c=await findClip(song);
+ if(tok!==ytTok)return;
+ if(c&&c.trackViewUrl){ytBox(`<iframe src="${esc(c.trackViewUrl.replace("://music.apple.com","://embed.music.apple.com"))}" title="Song playback" allow="autoplay; encrypted-media" style="min-height:175px"></iframe>`,true);return}
+ ytBox(`<div>Couldn’t find this song to play.<br>${link}</div>`);
+}
+function ytSettingsInit(){$("ytKeyIn").value="";$("ytKeyIn").placeholder=ytKey()?"Saved on this device":"YouTube API key"}
+$("ytSave").onclick=()=>{const k=$("ytKeyIn").value.trim(),m=$("ytMsg");
+ if(!k){m.className="status err";m.textContent="Paste your key first.";return}
+ try{localStorage.setItem(YTKEY,k);m.className="status ok";m.textContent="Saved. Random Unlimited will use it."}catch(e){m.className="status err";m.textContent="Couldn’t save: this browser’s storage is blocked."}
+ ytSettingsInit()};
+$("ytRemove").onclick=()=>{try{localStorage.removeItem(YTKEY)}catch(e){}$("ytMsg").className="status";$("ytMsg").textContent="Key removed from this device.";ytSettingsInit()};
+ytSettingsInit();
+
+/* ---------- wiring ---------- */
+$("bUnlimited").onclick=()=>{
+ const list=unlimitedList();if(!list.length)return;
+ mode="solo";net=null;songs=list;skipContribute=true;$("homeMsg").textContent="";
+ beginGame(0,+$("secs").value||30); // 0 = endless
+};
+$("bBuiltin").onclick=()=>{if(builtin){songs=merge(songs,builtin);$("prepMsg").textContent="";songsChanged()}};
+$("bSolo").onclick=()=>{mode="solo";net=null;$("homeMsg").textContent="";openPrep()};
+$("bHost").onclick=()=>{
+ if(typeof Peer==="undefined"){homeError("Multiplayer couldn’t load. Check your connection.");return}
+ mode="versus";$("homeMsg").textContent="";hostRoom();
+};
+$("bJoin").onclick=()=>{
+ const code=$("code").value.trim().toUpperCase();
+ if(code.length!==4){$("homeMsg").className="status err";$("homeMsg").textContent="Enter the 4-letter room code.";return}
+ if(typeof Peer==="undefined"){homeError("Multiplayer couldn’t load. Check your connection.");return}
+ mode="versus";$("homeMsg").className="status";$("homeMsg").textContent="Joining…";joinRoom(code);
+};
+$("bStart").onclick=()=>{
+ if(mode==="solo"){beginGame($("endless").checked?0:Math.max(1,+$("rounds").value||10),+$("secs").value||30)}
+ else hostGo();
+};
+$("bBack").onclick=()=>{if(net&&!net.isHost&&net.conn)try{net.conn.close()}catch(e){}wipe();G={};show("home")};
+$("bAdd").onclick=()=>addText($("list").value);
+$("bClear").onclick=()=>{songs=[];songsChanged()};
+$("file").onchange=async e=>{const f=e.target.files[0];if(f)addText(await f.text());e.target.value=""};
+$("bEnd").onclick=()=>{
+ if(mode==="solo")return finishGame([{name:myName(),score:G.score}]);
+ if(net&&net.isHost){ // everyone finishes the current round, so scores stay comparable
+  net.total=net.cur;G.total=net.cur;broadcast({t:"total",n:net.cur});
+  $("bEnd").disabled=true;$("bEnd").textContent="Ending after this round…";drawHud();checkRound();return;
+ }
+ try{net.conn.close()}catch(e){}wipe();G={};show("home");
+};
+$("go").onclick=()=>{closeSug();guess()};
+$("skip").onclick=()=>{if(G.song&&!G.result)wrong(false,true)}; // skip = forgo this guess; only the last attempt ends the round
+$("next").onclick=onNext;
+$("bHome").onclick=()=>{$("rank").innerHTML=$("endLog").innerHTML="";show("home");$("homeMsg").textContent=""};
+document.addEventListener("keydown",e=>{
+ if(e.key!=="Enter"||e.target.tagName==="BUTTON"||$("game").classList.contains("hide"))return;
+ if(G.result&&mode==="solo")onNext();else guess();
+});
+
+/* ---------- background: scattered quatrains of different sizes ---------- */
+(function(){
+ const svg=$("bg"),NS="http://www.w3.org/2000/svg",COL=["#ff5d73","#ffb627","#35d0a0","#8b7bff"],BW=[30,22,34,16];
+ const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+ function draw(){
+  const w=innerWidth,h=Math.max(innerHeight,600),r=rng(11),cell=w<600?120:180;
+  svg.setAttribute("viewBox",`0 0 ${w} ${h}`);svg.innerHTML="";
+  for(let y=-20;y<h;y+=cell)for(let x=-20;x<w;x+=cell){
+   if(r()<.25)continue; // leave some gaps so they stay spaced out
+   const s=.8+r()*1.5,col=r()<.4,g=document.createElementNS(NS,"g");
+   g.setAttribute("transform",`translate(${x+r()*cell*.6} ${y+r()*cell*.6}) rotate(${(r()-.5)*36}) scale(${s})`);
+   g.setAttribute("opacity",(col?.12+r()*.08:.05+r()*.04).toFixed(3));
+   BW.forEach((bw,i)=>{const b=document.createElementNS(NS,"rect");
+    b.setAttribute("y",i*8);b.setAttribute("width",bw);b.setAttribute("height",4);b.setAttribute("rx",2);
+    b.setAttribute("fill",col?COL[i]:"#fff");g.appendChild(b)});
+   svg.appendChild(g);
+  }
+ }
+ draw();let t;addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(draw,150)});
+})();
+</script></body></html>
