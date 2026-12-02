@@ -53,6 +53,9 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 .player{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:18px;width:100%;height:100%;min-height:230px;background:var(--panel)}
 .player img{width:120px;height:120px;border-radius:14px;object-fit:cover}
 #ytBlock iframe{width:100%;height:100%;min-height:230px;border:0}
+#turnPop{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:30;background:var(--panel);border:3px solid var(--c2);border-radius:20px;padding:24px 38px;font:800 clamp(24px,5vw,40px)/1.15 Figtree,system-ui,sans-serif;text-align:center;box-shadow:0 14px 44px #000b;pointer-events:none;max-width:90vw}
+#turnPop.show{animation:popturn 2.3s ease both}
+@keyframes popturn{0%{opacity:0;transform:translate(-50%,-44%) scale(.9)}12%{opacity:1;transform:translate(-50%,-50%) scale(1)}78%{opacity:1}100%{opacity:0}}
 .art{display:flex;gap:12px;margin:10px 0}.art:empty{display:none}
 .art img{width:96px;height:96px;object-fit:cover;border-radius:14px}
 .verdict{font-size:20px;font-weight:700;margin-bottom:6px}
@@ -111,7 +114,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
   </div>
   <div class="mode c2">
    <h2>Versus</h2>
-   <p>Up to 4 players, each with their own playlist. Highest score wins.</p>
+   <p>Up to 4 players, each with their own playlist. Take turns while everyone watches. Highest score wins.</p>
    <div class="acts">
     <button id="bHost" style="width:100%">Host a game</button>
     <div class="row"><input id="code" type="text" maxlength="4" placeholder="Room code" aria-label="Room code" autocomplete="off" style="text-transform:uppercase"><button id="bJoin" class="quiet">Join</button></div>
@@ -175,7 +178,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
   <div id="settings" class="panel">
    <h2>Game settings</h2>
    <div class="row">
-    <div><label for="rounds">Rounds</label><input id="rounds" type="number" min="1" value="10"></div>
+    <div><label for="rounds" id="roundsLbl">Rounds</label><input id="rounds" type="number" min="1" value="10"></div>
     <div><label for="secs">Seconds per guess</label><input id="secs" type="number" min="5" max="120" value="30"></div>
    </div>
    <label style="display:flex;gap:8px;align-items:center;margin:12px 0 0;font-size:15px;color:var(--text)"><input type="checkbox" id="endless"> Endless: play until the game is ended</label>
@@ -197,6 +200,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
    <div class="hintgrid" id="hints"></div>
   </div>
   <div class="rightcol">
+   <div id="spec" class="panel hide"></div>
    <div id="inputs" class="hide">
     <div class="sugwrap"><input type="text" id="gt" aria-label="Song title" placeholder="Search or type the song title" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sug"><div id="sug" role="listbox" class="hide"></div></div>
     <div class="row"><button id="go" style="flex:1">Guess</button><button id="skip" class="quiet" style="flex:1">Skip guess</button></div>
@@ -227,8 +231,9 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 </section>
 </main>
 <div id="ver" aria-hidden="true"></div>
+<div id="turnPop" class="hide" role="status" aria-live="polite"></div>
 <script>
-const VERSION="0.3.0"; // bump this each time you publish a new version
+const VERSION="0.4.0"; // bump this each time you publish a new version
 const $=id=>document.getElementById(id);
 $("ver").textContent="v"+VERSION;
 const VIEWS=["home","prep","game","end"];
@@ -326,20 +331,20 @@ function excerpt(lyrics,title){
 }
 
 /* ---------- game (shared by solo and versus) ---------- */
-function beginGame(rounds,secs){
+function beginGame(rounds,secs,versus){
  unlimitedMode=skipContribute;$("ytBlock").classList.toggle("hide",mode!=="solo");if(!skipContribute)contributeLocal();skipContribute=false;
  G={pool:songs.map((_,i)=>i),used:[],last:-1,total:rounds||Infinity,secs,score:0,log:[],skipped:0,round:0,scores:null};
  show("game");
  const be=$("bEnd");be.disabled=false;
  be.textContent=mode==="solo"?"End game":(net&&net.isHost?"End after this round":"Leave game");
- playRound(1);
+ if(!versus)playRound(1); // in versus, the host announces whose turn it is
 }
 let TOK=0;
 async function playRound(n){
  const tok=++TOK; // a newer round invalidates any slower, older one
  clearInterval(G.t);resetYT();G.round=n;G.result=false;G.song=null;
  $("reveal").classList.add("hide");$("inputs").classList.add("hide");$("wait").classList.add("hide");
- $("lyr").textContent="Finding a song…";$("gt").value="";$("hints").textContent="";$("art").innerHTML="";$("note").textContent="";closeSug();$("gt").placeholder="Search or type the song title";
+ $("lyr").textContent="Finding a song…";$("gt").value="";$("hints").textContent="";$("art").innerHTML="";$("note").textContent="";$("spec").classList.add("hide");G.resultInfo=null;closeSug();
  drawHud();
  let ex=null,song=null;
  while(!ex){
@@ -358,7 +363,7 @@ async function playRound(n){
  G.song=song;G.att=3;G.left=G.secs;
  const words=song.title.replace(/\(.*?\)|\[.*?\]/g,"").replace(/\s[-–]\s.*$/,"").trim().split(/\s+/).length;
  G.words=words;G.media=null;drawHints();loadMedia(song);preparePlayer(song);
- $("lyr").innerHTML=ex.split("\n").map((l,i)=>`<span class="ln l${i+1}">${esc(l)}</span>`).join("");$("inputs").classList.remove("hide");$("gt").focus();
+ G.lines=ex.split("\n");$("lyr").innerHTML=barsHTML(G.lines);$("inputs").classList.remove("hide");$("gt").focus();publishView();
  drawHud();
  G.t=setInterval(()=>{G.left--;drawHud();if(G.left<=0)wrong(true)},1000); // timer runs per guess
 }
@@ -368,7 +373,7 @@ function drawHud(){
  $("sc").textContent=`Score ${G.score}`;
  $("skip").textContent=G.att<=1?"Give up":"Skip guess";
  $("att").textContent=G.att>=0?`${"●".repeat(G.att)}${"○".repeat(Math.max(0,3-G.att))} ${G.att} ${G.att==1?"attempt":"attempts"} left`:"";
- $("board").textContent=mode==="versus"&&G.scores?G.scores.map(s=>`${s.name} ${s.score}`).join("  ·  "):"";
+ $("board").textContent=mode==="versus"&&G.scores?G.scores.map(s=>`${s.id===G.activeId?"▶ ":""}${s.name} ${s.score}`).join("  ·  "):"";
 }
 function guess(){
  const s=G.song,g=$("gt").value.trim();if(!s||G.result||!g)return;
@@ -377,31 +382,37 @@ function guess(){
 }
 function wrong(timeout,skipped){ // a wrong guess, a skip, or the timer running out uses up one attempt
  if(G.result||!G.song)return;
+ const typed=$("gt").value.trim();
  G.att--;
+ if(G.guesses)G.guesses.push(skipped?"(skipped)":timeout?"(no answer)":(typed||"(blank)"));
  if(G.att<=0)return endRound(false,0,timeout,skipped);
  G.left=G.secs;$("gt").value="";closeSug();
- drawHints();drawHud();sugPlaceholder();
+ drawHints();drawHud();
  $("note").textContent=skipped?"Skipped that guess.":timeout?"Time’s up for that guess.":"Not quite, try again.";
- $("gt").focus();renderSug();
+ $("gt").focus();publishView();
 }
 const imgTag=(u,cls)=>u?`<img class="${cls||""}" src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
+const barsHTML=lines=>lines.map((l,i)=>`<span class="ln l${i+1}">${esc(l)}</span>`).join("");
+function hintsHTML(h){
+ return `<div class="hint"><div><span class="hl">Title</span><span class="hv">${h.words} word${h.words==1?"":"s"}</span></div></div>`+
+  (h.aOpen?`<div class="hint">${imgTag(h.artistImg,"round")}<div><span class="hl">Artist</span><span class="hv">${esc(h.artist||"not available")}</span></div></div>`
+          :`<div class="hint locked"><div><span class="hl">Artist</span><span class="hv">🔒 Unlocks after one wrong guess</span></div></div>`)+
+  (h.bOpen?`<div class="hint">${imgTag(h.albumImg)}<div><span class="hl">Album</span><span class="hv">${esc(h.album||"not available")}</span></div></div>`
+          :`<div class="hint locked"><div><span class="hl">Album</span><span class="hv">🔒 Unlocks after two wrong guesses</span></div></div>`);
+}
 function drawHints(){
  const s=G.song;if(!s){$("hints").innerHTML="";return}
- const m=G.media||{},aOpen=G.att<=2,bOpen=G.att<=1;
- $("hints").innerHTML=
-  `<div class="hint"><div><span class="hl">Title</span><span class="hv">${G.words} word${G.words==1?"":"s"}</span></div></div>`+
-  (aOpen?`<div class="hint">${imgTag(m.artistImg,"round")}<div><span class="hl">Artist</span><span class="hv">${esc(s.artist||"not available")}</span></div></div>`
-        :`<div class="hint locked"><div><span class="hl">Artist</span><span class="hv">🔒 Unlocks after one wrong guess</span></div></div>`)+
-  (bOpen?`<div class="hint">${imgTag(m.albumImg)}<div><span class="hl">Album</span><span class="hv">${esc(s.album||"not available")}</span></div></div>`
-        :`<div class="hint locked"><div><span class="hl">Album</span><span class="hv">🔒 Unlocks after two wrong guesses</span></div></div>`);
+ const m=G.media||{};
+ $("hints").innerHTML=hintsHTML({words:G.words,aOpen:G.att<=2,bOpen:G.att<=1,artist:s.artist,album:s.album,artistImg:m.artistImg,albumImg:m.albumImg});
 }
 function drawArt(){const m=G.media;$("art").innerHTML=G.result&&G.song&&m?imgTag(m.artistImg,"round")+imgTag(m.albumImg):""}
-function loadMedia(song){findMedia(song).then(m=>{if(G.song!==song)return;G.media=m;drawHints();drawArt()})}
+function loadMedia(song){findMedia(song).then(m=>{if(G.song!==song)return;G.media=m;if(G.resultInfo)Object.assign(G.resultInfo,{artistImg:m.artistImg||"",albumImg:m.albumImg||""});drawHints();drawArt();publishView()})}
 function endRound(ok,pts,timeout,skipped){
  if(G.result)return;G.result=true;clearInterval(G.t);closeSug();drawHud();
  const s=G.song;
  $("inputs").classList.add("hide");
  $("rmsg").innerHTML=`<p class="verdict ${ok?"ok":"err"}">${ok?`Correct! +${pts}`:skipped?"Skipped":timeout?"Time’s up":"Out of attempts"}</p><p><b>${esc(s.title)}</b>${s.artist?" by "+esc(s.artist):""}</p>${s.album?`<p class="mut">${esc(s.album)}</p>`:""}`;
+ const mm=G.media||{};G.resultInfo={ok,pts,timeout:!!timeout,skipped:!!skipped,title:s.title,artist:s.artist||"",album:s.album||"",artistImg:mm.artistImg||"",albumImg:mm.albumImg||""};
  G.log.push({s,ok});afterRound();drawArt();startPlayer();
 }
 function afterRound(){
@@ -410,16 +421,17 @@ function afterRound(){
   $("wait").classList.add("hide");$("next").classList.remove("hide");
   $("next").textContent=(G.round>=G.total||G.exhausted)?"See results":"Next song";
  }else{
-  $("next").classList.add("hide");$("wait").classList.remove("hide");
-  toHost({t:"done",round:G.round,score:G.score});
+  $("next").classList.remove("hide");$("next").textContent="Next turn";$("wait").classList.add("hide");
+  publishView();toHost({t:"turndone",turn:G.turn,score:G.score});
  }
 }
-function onNext(){ // solo only
- if(!G.result)return; // already moving to the next round (stops double clicks)
+function onNext(){
+ if(!G.result)return;
+ if(mode==="versus"){toHost({t:"next",turn:G.turn});$("next").classList.add("hide");return} // active player moves things along // already moving to the next round (stops double clicks)
  if(G.round>=G.total||G.exhausted)finishGame([{name:myName(),score:G.score}]);else playRound(G.round+1);
 }
 function finishGame(scores){
- clearInterval(G.t);resetYT();recordGame();
+ clearInterval(G.t);clearInterval(G.specT);resetYT();recordGame();
  const F={mode,scores:scores.length?scores:[{name:myName(),score:G.score}],log:G.log||[],skipped:G.skipped||0,myScore:G.score||0};
  wipe(true);G={};renderEnd(F);show("end");
 }
@@ -433,7 +445,7 @@ function renderEnd(F){
 }
 /* Delete everything from the session: connections, playlist, lyrics, round state. */
 function wipe(quiet){
- clearInterval(G.t);
+ clearInterval(G.t);clearInterval(G.specT);
  const old=net;net=null;songs=[];players=[];
  $("list").value="";$("file").value="";$("cnt").textContent="0 songs loaded.";$("prepMsg").textContent="";
  if(old&&old.client){const c=old.client;
@@ -485,32 +497,92 @@ function refreshStart(){
  b.disabled=!ready;
  b.textContent=players.length<2?"Waiting for players to join…":ready?`Start versus game (${players.length} players)`:"Everyone needs to add songs";
 }
+const REVEAL_S=8; // seconds everyone gets to look at the answer before the next turn starts
+const myId=()=>net?(net.isHost?"host":net.id):"";
+function rank(){return players.map(p=>({id:p.id,name:p.name,score:p.score||0})).sort((a,b)=>b.score-a.score)}
+const turnPlayer=k=>net.order[(k-1)%net.order.length];
 function hostRecv(id,m){
  const p=players.find(x=>x.id===id);if(!p)return;
- if(m.t==="songs"){p.songs=+m.n||0;pushLobby()}
- if(m.t==="done"){p.done=m.round;p.score=m.score;checkRound()}
+ if(m.t==="songs"){p.songs=+m.n||0;pushLobby();return}
+ if(!net.started||id!==net.activeId||m.turn!==net.turn)return; // only the player whose turn it is can drive it
+ if(m.t==="view"){broadcast(m);if(!G.active)renderSpectator(m)} // relay what the active player sees to everyone
+ else if(m.t==="turndone"){p.score=m.score;clearTimeout(net.adv);net.adv=setTimeout(nextTurn,REVEAL_S*1000)}
+ else if(m.t==="next"){clearTimeout(net.adv);nextTurn()}
 }
-function rank(){return players.map(p=>({name:p.name,score:p.score||0})).sort((a,b)=>b.score-a.score)}
-function checkRound(){
+function nextTurn(){
  if(!net||!net.isHost||!net.started)return;
- while(players.every(p=>(p.done||0)>=net.cur)){
-  const scores=rank();
-  if(net.cur>=net.total){broadcast({t:"end",scores});finishGame(scores);return}
-  net.cur++;broadcast({t:"next",round:net.cur,scores});G.scores=scores;playRound(net.cur);
-  return;
- }
+ clearTimeout(net.adv);
+ if(players.length<2||net.turn>=net.total)return finishAll();
+ const alive=id=>players.some(p=>p.id===id);
+ do{net.turn++}while(net.turn<=net.total&&!alive(turnPlayer(net.turn)));
+ if(net.turn>net.total)return finishAll();
+ const id=turnPlayer(net.turn),pl=players.find(p=>p.id===id);net.activeId=id;
+ const m={t:"turn",k:net.turn,id,name:pl.name,round:Math.ceil(net.turn/net.order.length),scores:rank()};
+ broadcast(m);onTurn(m);
 }
+function finishAll(){const scores=rank();broadcast({t:"end",scores});finishGame(scores)}
 function hostGo(){
- const secs=+$("secs").value||30,rounds=+$("rounds").value||10;
- const eff=$("endless").checked?0:Math.max(1,rounds); // 0 = endless
- net.started=true;net.cur=1;net.total=eff||Infinity;
- players.forEach(p=>{p.score=0;p.done=0});
- broadcast({t:"start",rounds:eff,secs});beginGame(eff,secs);
+ const secs=+$("secs").value||30,rounds=Math.max(1,+$("rounds").value||10),endless=$("endless").checked;
+ const order=players.map(p=>({id:p.id,name:p.name}));
+ net.started=true;net.order=order.map(o=>o.id);net.turn=0;net.activeId="";net.total=endless?Infinity:rounds*order.length;
+ players.forEach(p=>{p.score=0});
+ broadcast({t:"start",rounds:endless?0:rounds,secs,order});
+ beginGame(endless?0:rounds,secs,true);
+ nextTurn();
 }
 function dropPlayer(id){
  players=players.filter(p=>p.id!==id);
  if(!net)return;
- if(net.started)checkRound();else pushLobby();
+ if(!net.started){pushLobby();return}
+ if(players.length<2)return finishAll();
+ if(id===net.activeId)nextTurn();
+}
+
+/* ---------- versus turns: one player plays, everyone else watches ---------- */
+let popT;
+function turnPopup(text){const el=$("turnPop");clearTimeout(popT);el.textContent=text;el.classList.remove("hide","show");void el.offsetWidth;el.classList.add("show");popT=setTimeout(()=>el.classList.add("hide"),2300)}
+function onTurn(m){ // every player's screen: a new turn begins
+ if(mode!=="versus"||!G||!G.pool)return;
+ clearInterval(G.t);clearInterval(G.specT);
+ G.turn=m.k;G.round=m.round;G.scores=m.scores;G.activeId=m.id;G.active=m.id===myId();G.guesses=[];G.resultInfo=null;
+ turnPopup(G.active?"It’s your turn!":`It’s ${m.name}’s turn`);
+ $("reveal").classList.add("hide");$("art").innerHTML="";
+ if(G.active){$("spec").classList.add("hide");playRound(m.round)}
+ else{ // locked out: just watch
+  G.song=null;G.result=false;++TOK;
+  $("inputs").classList.add("hide");closeSug();
+  $("lyr").textContent=`${m.name} is getting a song…`;$("hints").innerHTML="";
+  $("spec").classList.remove("hide");$("spec").innerHTML=`<b>▶ ${esc(m.name)}’s turn</b><br><span class="mut">You’re watching</span>`;
+  drawHud();$("tm").textContent="";
+ }
+}
+function publishView(){ // active player: send what's on screen so everyone else sees the same thing
+ if(mode!=="versus"||!G.active||!G.song||!G.lines)return;
+ const s=G.song,m=G.media||{},res=G.resultInfo||null,aOpen=G.att<=2||!!res,bOpen=G.att<=1||!!res;
+ toHost({t:"view",turn:G.turn,name:myName(),round:G.round,lines:G.lines,words:G.words,att:G.att,left:G.left,
+  aOpen,bOpen,artist:aOpen?(s.artist||""):"",album:bOpen?(s.album||""):"",artistImg:aOpen?(m.artistImg||""):"",albumImg:bOpen?(m.albumImg||""):"",
+  guesses:G.guesses||[],result:res,nextIn:res?REVEAL_S:0});
+}
+function renderSpectator(V){ // everyone else: show the active player's screen, read-only
+ if(mode!=="versus"||G.active||V.turn!==G.turn)return;
+ clearInterval(G.specT);
+ $("lyr").innerHTML=barsHTML(V.lines||[]);
+ $("hints").innerHTML=hintsHTML(V);
+ const att=Math.max(V.att,0),wrongs=(V.guesses||[]).length?`<br><span class="mut">Guesses: ${V.guesses.map(esc).join(", ")}</span>`:"";
+ $("spec").classList.remove("hide");
+ $("spec").innerHTML=`<b>▶ ${esc(V.name)}’s turn</b><br><span class="mut">You’re watching · ${"●".repeat(att)}${"○".repeat(Math.max(0,3-att))} ${att} ${att==1?"attempt":"attempts"} left</span>${wrongs}`;
+ G.left=V.left;
+ if(V.result){
+  const r=V.result;$("tm").textContent="";
+  $("reveal").classList.remove("hide");$("next").classList.add("hide");$("wait").classList.remove("hide");
+  $("rmsg").innerHTML=`<p class="verdict ${r.ok?"ok":"err"}">${r.ok?`${esc(V.name)} got it! +${r.pts}`:r.skipped?"Skipped":r.timeout?"Time’s up":"Out of attempts"}</p><p><b>${esc(r.title)}</b>${r.artist?" by "+esc(r.artist):""}</p>${r.album?`<p class="mut">${esc(r.album)}</p>`:""}`;
+  $("art").innerHTML=imgTag(r.artistImg,"round")+imgTag(r.albumImg);
+  let n=V.nextIn||REVEAL_S;const w=()=>{$("wait").textContent=`Next turn in ${n}s…`};w();
+  G.specT=setInterval(()=>{n--;if(n<=0){clearInterval(G.specT);$("wait").textContent="Next turn…";return}w()},1000);
+ }else{
+  $("reveal").classList.add("hide");$("tm").textContent=`${Math.max(G.left,0)}s`;
+  G.specT=setInterval(()=>{G.left--;$("tm").textContent=`${Math.max(G.left,0)}s`;if(G.left<=0)clearInterval(G.specT)},1000);
+ }
 }
 function uniqueName(n){const base=String(n||"Player").slice(0,16);let name=base,i=2;while(players.some(p=>p.name.toLowerCase()===name.toLowerCase()))name=base.slice(0,13)+" "+(i++);return name}
 function newCode(){const a="ABCDEFGHJKLMNPQRSTUVWXYZ";return Array.from({length:4},()=>a[Math.floor(Math.random()*a.length)]).join("")}
@@ -519,6 +591,7 @@ function homeError(msg){wipe();G={};show("home");$("homeMsg").className="status 
 function openPrep(){
  const versus=mode==="versus",host=net&&net.isHost;
  show("prep");
+ $("roundsLbl").textContent=versus?"Rounds each":"Rounds";
  $("lobbyBox").classList.toggle("hide",!versus);
  $("settings").classList.toggle("hide",versus&&!host);
  $("bStart").classList.toggle("hide",versus&&!host);
@@ -558,8 +631,9 @@ function onDown(me,m){ // guest: a message from the host
   renderLobby();return;
  }
  if(!me.joined)return;
- if(m.t==="start")beginGame(m.rounds,m.secs);
- else if(m.t==="next"){if(G.round<m.round){G.scores=m.scores;playRound(m.round)}}
+ if(m.t==="start"){beginGame(m.rounds,m.secs,true);if(me.pending){onTurn(me.pending);me.pending=null}}
+ else if(m.t==="turn"){if(!G.pool){me.pending=m;return}onTurn(m)}
+ else if(m.t==="view"){if(m.id!==me.id)renderSpectator(m)}
  else if(m.t==="end")finishGame(m.scores);
  else if(m.t==="total"){G.total=m.n;drawHud()}
  else if(m.t==="hostgone")homeError("The host left, so the session ended and your data was deleted.");
@@ -610,29 +684,14 @@ loadBuiltin();
 /* ---------- song search dropdown (titles from your own loaded list) ---------- */
 const sug=$("sug");let sugItems=[],sugIdx=-1,nTitles=[],nLen=-1;
 function closeSug(){sug.classList.add("hide");sug.innerHTML="";sugItems=[];sugIdx=-1;$("gt").setAttribute("aria-expanded","false")}
-/* Hints narrow the search: unlocking the artist limits it to that artist's songs, unlocking the album limits it to that album. */
-const firstArtist=a=>norm((a||"").split(/[;,]/)[0]);
-function narrowing(){
- const s=G.song;if(!s)return null;
- return{artist:G.att<=2&&s.artist?firstArtist(s.artist):"",album:G.att<=1&&s.album?norm(s.album):""};
-}
-function sugPlaceholder(){
- const s=G.song,n=narrowing();
- $("gt").placeholder=n&&n.album?`Songs from ${s.album}`:n&&n.artist?`Songs by ${s.artist}`:"Search or type the song title";
-}
 function renderSug(){
- const n=narrowing(),narrowed=!!(n&&(n.artist||n.album)),q=norm($("gt").value);
- if((!q&&!narrowed)||G.result||!G.song){closeSug();return}
+ const q=norm($("gt").value);
+ if(!q||G.result||!G.song){closeSug();return}
  if(nLen!==songs.length){nTitles=songs.map(s=>norm(s.title));nLen=songs.length}
- const seen=new Set(),pre=[],inc=[],cur=songKey(G.song);
- songs.forEach((s,i)=>{const t=nTitles[i];if(!t||seen.has(t))return;
-  if(narrowed&&songKey(s)!==cur){ // the answer itself always stays in the list
-   if(n.artist&&firstArtist(s.artist)!==n.artist)return;
-   if(n.album&&s.album&&norm(s.album)!==n.album)return;
-  }
-  seen.add(t);
-  if(!q||t.startsWith(q))pre.push(s.title);else if(t.includes(q))inc.push(s.title)});
- sugItems=[...pre,...inc].slice(0,narrowed?40:8);sugIdx=-1;
+ const seen=new Set(),pre=[],inc=[];
+ songs.forEach((s,i)=>{const n=nTitles[i];if(!n||seen.has(n))return;seen.add(n);
+  if(n.startsWith(q))pre.push(s.title);else if(n.includes(q))inc.push(s.title)});
+ sugItems=[...pre,...inc].slice(0,8);sugIdx=-1;
  sug.innerHTML=sugItems.map((t,i)=>`<div role="option" data-i="${i}">${esc(t)}</div>`).join("");
  sug.classList.toggle("hide",!sugItems.length);
  $("gt").setAttribute("aria-expanded",String(sugItems.length>0));
@@ -640,7 +699,6 @@ function renderSug(){
 function pickSug(i){$("gt").value=sugItems[i];closeSug();$("gt").focus()}
 function hlSug(){[...sug.children].forEach((c,i)=>{c.classList.toggle("on",i===sugIdx);if(i===sugIdx)c.scrollIntoView({block:"nearest"})})}
 $("gt").addEventListener("input",renderSug);
-$("gt").addEventListener("focus",renderSug); // once narrowed, show that artist's songs without typing
 $("gt").addEventListener("keydown",e=>{
  if(sug.classList.contains("hide"))return;
  if(e.key==="ArrowDown"){e.preventDefault();sugIdx=(sugIdx+1)%sugItems.length;hlSug()}
@@ -859,9 +917,9 @@ $("bClear").onclick=()=>{songs=[];songsChanged()};
 $("file").onchange=async e=>{const f=e.target.files[0];if(f)addText(await f.text());e.target.value=""};
 $("bEnd").onclick=()=>{
  if(mode==="solo")return finishGame([{name:myName(),score:G.score}]);
- if(net&&net.isHost){ // everyone finishes the current round, so scores stay comparable
-  net.total=net.cur;G.total=net.cur;broadcast({t:"total",n:net.cur});
-  $("bEnd").disabled=true;$("bEnd").textContent="Ending after this round…";drawHud();checkRound();return;
+ if(net&&net.isHost){ // everyone gets the same number of turns, so scores stay comparable
+  const cycle=Math.ceil(Math.max(net.turn,1)/net.order.length);net.total=cycle*net.order.length;G.total=cycle;broadcast({t:"total",n:cycle});
+  $("bEnd").disabled=true;$("bEnd").textContent="Ending after this round…";drawHud();return;
  }
  wipe();G={};show("home");
 };
