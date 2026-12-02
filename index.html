@@ -4,7 +4,7 @@
 <title>Quatrain</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <style>
 :root{color-scheme:dark;--bg:#121224;--panel:#1c1c36;--line:#383862;--text:#f3f0e8;--mut:#a9a7c9;--paper:#f6f1e6;--ink:#121224;--c1:#ff5d73;--c2:#ffb627;--c3:#35d0a0;--c4:#8b7bff;--hi:#ffb627;--good:#6ee7b7;--bad:#ff8a97}
 *{box-sizing:border-box}
@@ -144,7 +144,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
    <p id="ytMsg" class="status" role="status"></p>
   </div>
  </details>
- <p class="mut" style="margin-top:14px">Nothing is saved unless you tick Remember me, and then only on this device. Game and room data are deleted when a game ends.</p>
+ <p class="mut" style="margin-top:14px">Nothing is saved unless you tick Remember me, and then only on this device. Game and room data are deleted when a game ends. Online games use a free public relay that only carries names, song counts and scores, never your playlists.</p>
 </section>
 
 <div id="backBar" class="hide" style="margin-bottom:14px"><button class="quiet" id="bBack">← Back</button></div>
@@ -228,7 +228,7 @@ label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
 </main>
 <div id="ver" aria-hidden="true"></div>
 <script>
-const VERSION="0.1.0"; // bump this each time you publish a new version
+const VERSION="0.3.0"; // bump this each time you publish a new version
 const $=id=>document.getElementById(id);
 $("ver").textContent="v"+VERSION;
 const VIEWS=["home","prep","game","end"];
@@ -272,7 +272,7 @@ function parseSongs(text,raw){
 }
 function songsChanged(){
  $("cnt").textContent=`${songs.length.toLocaleString()} song${songs.length==1?"":"s"} loaded.`;
- if(net){ if(net.isHost){const me=players.find(p=>p.id==="host");if(me)me.songs=songs.length;pushLobby()} else if(net.conn&&net.conn.open)net.conn.send({t:"songs",n:songs.length}); }
+ if(net){ if(net.isHost){const me=players.find(p=>p.id==="host");if(me)me.songs=songs.length;pushLobby()} else if(net.client)toHost({t:"songs",n:songs.length}); }
 
  refreshStart();renderProfile();
 }
@@ -339,7 +339,7 @@ async function playRound(n){
  const tok=++TOK; // a newer round invalidates any slower, older one
  clearInterval(G.t);resetYT();G.round=n;G.result=false;G.song=null;
  $("reveal").classList.add("hide");$("inputs").classList.add("hide");$("wait").classList.add("hide");
- $("lyr").textContent="Finding a song…";$("gt").value="";$("hints").textContent="";$("art").innerHTML="";$("note").textContent="";closeSug();
+ $("lyr").textContent="Finding a song…";$("gt").value="";$("hints").textContent="";$("art").innerHTML="";$("note").textContent="";closeSug();$("gt").placeholder="Search or type the song title";
  drawHud();
  let ex=null,song=null;
  while(!ex){
@@ -380,9 +380,9 @@ function wrong(timeout,skipped){ // a wrong guess, a skip, or the timer running 
  G.att--;
  if(G.att<=0)return endRound(false,0,timeout,skipped);
  G.left=G.secs;$("gt").value="";closeSug();
- drawHints();drawHud();
+ drawHints();drawHud();sugPlaceholder();
  $("note").textContent=skipped?"Skipped that guess.":timeout?"Time’s up for that guess.":"Not quite, try again.";
- $("gt").focus();
+ $("gt").focus();renderSug();
 }
 const imgTag=(u,cls)=>u?`<img class="${cls||""}" src="${esc(u)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:"";
 function drawHints(){
@@ -421,7 +421,7 @@ function onNext(){ // solo only
 function finishGame(scores){
  clearInterval(G.t);resetYT();recordGame();
  const F={mode,scores:scores.length?scores:[{name:myName(),score:G.score}],log:G.log||[],skipped:G.skipped||0,myScore:G.score||0};
- wipe();G={};renderEnd(F);show("end");
+ wipe(true);G={};renderEnd(F);show("end");
 }
 function renderEnd(F){
  const top=F.scores[0],tie=F.scores.length>1&&F.scores[1].score===top.score;
@@ -432,20 +432,48 @@ function renderEnd(F){
  $("endLog").innerHTML=F.log.map(l=>`<div>${l.ok?"✅":"❌"} ${esc(l.s.title)} <span class="mut">${esc(l.s.artist)}</span></div>`).join("");
 }
 /* Delete everything from the session: connections, playlist, lyrics, round state. */
-function wipe(){
+function wipe(quiet){
  clearInterval(G.t);
  const old=net;net=null;songs=[];players=[];
  $("list").value="";$("file").value="";$("cnt").textContent="0 songs loaded.";$("prepMsg").textContent="";
- if(old&&old.peer)setTimeout(()=>{try{old.peer.destroy()}catch(e){}},1500); // brief delay so final messages are delivered
+ if(old&&old.client){const c=old.client;
+  if(!quiet)try{c.publish(old.isHost?old.down:old.up,JSON.stringify(old.isHost?{t:"hostgone"}:{t:"bye",id:old.id}),{qos:1})}catch(e){}
+  setTimeout(()=>{try{c.end(true)}catch(e){}},1500); // brief delay so final messages are delivered
+ }
 }
 
-/* ---------- multiplayer (PeerJS: browser to browser, nothing stored) ---------- */
-function toHost(m){if(!net)return;if(net.isHost)hostRecv("host",m);else if(net.conn&&net.conn.open)net.conn.send(m)}
-function broadcast(m){players.forEach(p=>{if(p.conn&&p.conn.open)p.conn.send(m)})}
+/* ---------- online play: a free public relay (MQTT over secure WebSocket), so players connect from any network ---------- */
+/* Everyone connects OUT to the relay, so there is no home-router or Wi-Fi problem, and no account is needed. The relay is
+   public: only names, song counts and scores are sent, never playlists. Songs, lyrics and answers stay on each device. */
+const BROKERS=["wss://broker.emqx.io:8084/mqtt","wss://mqtt.eclipseprojects.io:443/mqtt"];
+const rid=()=>Math.random().toString(36).slice(2,10);
+function netConnect({will,subs,onMsg}){ // resolves with a connected client, trying each relay in turn
+ return new Promise((resolve,reject)=>{
+  let i=0;
+  const tryNext=()=>{
+   if(i>=BROKERS.length)return reject(new Error("no relay reachable"));
+   const c=mqtt.connect(BROKERS[i++],{clientId:"q"+rid()+rid(),clean:true,connectTimeout:7000,reconnectPeriod:0,
+    will:will?{topic:will.topic,payload:JSON.stringify(will.msg),qos:1}:undefined});
+   let done=false;
+   const fail=()=>{if(done)return;done=true;try{c.end(true)}catch(e){}tryNext()};
+   c.once("error",fail);c.once("close",fail);
+   c.once("connect",()=>{
+    if(done)return;done=true;c.removeListener("error",fail);c.removeListener("close",fail);
+    c.on("message",(t,payload)=>{let m;try{m=JSON.parse(payload.toString())}catch(e){return}onMsg(m)});
+    c.subscribe(subs,{qos:1},err=>err?reject(err):resolve(c));
+   });
+  };
+  tryNext();
+ });
+}
+const pub=(topic,msg)=>{if(net&&net.client)net.client.publish(topic,JSON.stringify(msg),{qos:1})};
+function toHost(m){if(!net)return;if(net.isHost)hostRecv("host",m);else pub(net.up,{...m,id:net.id})}
+function broadcast(m){if(net&&net.isHost)pub(net.down,{...m,seq:++net.seq})}
+function sendTo(id,m){pub(`${net.base}/to/${id}`,m)}
 function lobbyList(){return players.map(p=>({id:p.id,name:p.name,songs:p.songs}))}
 function pushLobby(){if(!net||!net.isHost)return;broadcast({t:"lobby",players:lobbyList()});renderLobby()}
 function renderLobby(){
- const me=net&&(net.isHost?"host":net.peer.id);
+ const me=net&&(net.isHost?"host":net.id);
  $("plist").innerHTML=players.map(p=>`<div>${esc(p.name)}${p.id===me?" (you)":""}${p.id==="host"?" (host)":""} <span class="mut">${p.songs} songs</span></div>`).join("");
  refreshStart();
 }
@@ -498,48 +526,56 @@ function openPrep(){
  if(versus)$("rc").textContent=net.code;
  $("prepMsg").textContent="";songsChanged();
 }
-function hostRoom(attempt=0){
- const code=newCode(),peer=new Peer("fourlines-"+code);
- peer.on("open",()=>{
-  net={peer,isHost:true,code,started:false};
+function onUp(m){ // host: a message from a guest
+ if(!net||!net.isHost||!m||typeof m.id!=="string")return;
+ if(m.t==="join"){
+  if(players.find(p=>p.id===m.id)){pushLobby();return} // repeat join (messages can arrive twice)
+  if(net.started)return sendTo(m.id,{t:"err",msg:"That game has already started."});
+  if(players.length>=4)return sendTo(m.id,{t:"err",msg:"That room is full (4 players max)."});
+  players.push({id:m.id,name:uniqueName(m.name),songs:0,score:0,done:0});pushLobby();
+ }else if(m.t==="bye")dropPlayer(m.id);
+ else hostRecv(m.id,m);
+}
+function hostRoom(){
+ const code=newCode(),base="quatrain-v1/"+code;
+ netConnect({will:{topic:`${base}/down`,msg:{t:"hostgone"}},subs:[`${base}/up`],onMsg:onUp})
+ .then(c=>{
+  net={client:c,isHost:true,code,base,down:`${base}/down`,seq:0,started:false};
   players=[{id:"host",name:myName(),songs:songs.length,score:0,done:0}];
-  peer.on("connection",c=>{
-   c.on("data",m=>{
-    if(m.t==="join"){
-     if(!net)return;
-     if(net.started)return c.send({t:"err",msg:"That game has already started."});
-     if(players.length>=4)return c.send({t:"err",msg:"That room is full (4 players max)."});
-     if(!players.find(p=>p.id===c.peer)){players.push({id:c.peer,name:uniqueName(m.name),songs:0,score:0,done:0,conn:c});pushLobby()}
-    }else hostRecv(c.peer,m);
-   });
-   c.on("close",()=>dropPlayer(c.peer));
-  });
+  c.on("close",()=>{if(net&&net.client===c)homeError("Lost connection to the game server, so the session ended.")});
   openPrep();renderLobby();
- });
- peer.on("error",e=>{
-  if(e.type==="unavailable-id"&&attempt<5)return hostRoom(attempt+1);
-  if(net)return;homeError(`Couldn’t start a room (${e.type}). Check your connection and try again.`);
- });
+ })
+ .catch(()=>homeError("Couldn’t reach the game server. Check your connection and try again."));
+}
+function onDown(me,m){ // guest: a message from the host
+ if(net!==me||!m)return;
+ if(m.seq){if(m.seq<=me.lastSeq)return;me.lastSeq=m.seq} // ignore repeats
+ if(m.t==="err")return homeError(m.msg);
+ if(m.t==="lobby"){
+  if(!m.players.some(p=>p.id===me.id))return; // not in the room yet
+  players=m.players;
+  if(!me.joined){me.joined=true;clearTimeout(me.fail);openPrep()}
+  renderLobby();return;
+ }
+ if(!me.joined)return;
+ if(m.t==="start")beginGame(m.rounds,m.secs);
+ else if(m.t==="next"){if(G.round<m.round){G.scores=m.scores;playRound(m.round)}}
+ else if(m.t==="end")finishGame(m.scores);
+ else if(m.t==="total"){G.total=m.n;drawHud()}
+ else if(m.t==="hostgone")homeError("The host left, so the session ended and your data was deleted.");
 }
 function joinRoom(code){
- const peer=new Peer();
- net={peer,isHost:false,code,conn:null};
- const fail=setTimeout(()=>{if(net&&!(net.conn&&net.conn.open))homeError("Couldn’t reach that room. Check the code and try again.")},12000);
- peer.on("open",()=>{
-  const conn=peer.connect("fourlines-"+code,{reliable:true});net.conn=conn;
-  conn.on("open",()=>{clearTimeout(fail);conn.send({t:"join",name:myName()});conn.send({t:"songs",n:songs.length});openPrep()});
-  conn.on("data",m=>{
-   if(!net)return;
-   if(m.t==="lobby"){players=m.players;renderLobby()}
-   else if(m.t==="err")homeError(m.msg);
-   else if(m.t==="start")beginGame(m.rounds,m.secs);
-   else if(m.t==="next"){G.scores=m.scores;playRound(m.round)}
-   else if(m.t==="end")finishGame(m.scores);
-   else if(m.t==="total"){G.total=m.n;drawHud()}
-  });
-  conn.on("close",()=>{if(net)homeError("The host left, so the session ended and your data was deleted.")});
- });
- peer.on("error",e=>{clearTimeout(fail);if(net)homeError(e.type==="peer-unavailable"?"Room not found. Check the code.":`Connection problem (${e.type}).`)});
+ const id=rid(),base="quatrain-v1/"+code;
+ const me=net={client:null,isHost:false,code,id,base,up:`${base}/up`,lastSeq:0,joined:false};
+ me.fail=setTimeout(()=>{if(net===me&&!me.joined)homeError("Couldn’t find that room. Check the code, and make sure the host has the room open.")},10000);
+ netConnect({will:{topic:me.up,msg:{t:"bye",id}},subs:[`${base}/down`,`${base}/to/${id}`],onMsg:m=>onDown(me,m)})
+ .then(c=>{
+  if(net!==me){try{c.end(true)}catch(e){}return}
+  me.client=c;
+  c.on("close",()=>{if(net===me)homeError("Lost connection to the game server.")});
+  pub(me.up,{t:"join",id,name:myName()});pub(me.up,{t:"songs",id,n:songs.length});
+ })
+ .catch(()=>{clearTimeout(me.fail);if(net===me)homeError("Couldn’t reach the game server. Check your connection and try again.")});
 }
 
 /* ---------- built-in song list (optional songs.csv or songs.txt next to index.html) ---------- */
@@ -574,14 +610,29 @@ loadBuiltin();
 /* ---------- song search dropdown (titles from your own loaded list) ---------- */
 const sug=$("sug");let sugItems=[],sugIdx=-1,nTitles=[],nLen=-1;
 function closeSug(){sug.classList.add("hide");sug.innerHTML="";sugItems=[];sugIdx=-1;$("gt").setAttribute("aria-expanded","false")}
+/* Hints narrow the search: unlocking the artist limits it to that artist's songs, unlocking the album limits it to that album. */
+const firstArtist=a=>norm((a||"").split(/[;,]/)[0]);
+function narrowing(){
+ const s=G.song;if(!s)return null;
+ return{artist:G.att<=2&&s.artist?firstArtist(s.artist):"",album:G.att<=1&&s.album?norm(s.album):""};
+}
+function sugPlaceholder(){
+ const s=G.song,n=narrowing();
+ $("gt").placeholder=n&&n.album?`Songs from ${s.album}`:n&&n.artist?`Songs by ${s.artist}`:"Search or type the song title";
+}
 function renderSug(){
- const q=norm($("gt").value);
- if(!q||G.result||!G.song){closeSug();return}
+ const n=narrowing(),narrowed=!!(n&&(n.artist||n.album)),q=norm($("gt").value);
+ if((!q&&!narrowed)||G.result||!G.song){closeSug();return}
  if(nLen!==songs.length){nTitles=songs.map(s=>norm(s.title));nLen=songs.length}
- const seen=new Set(),pre=[],inc=[];
- songs.forEach((s,i)=>{const n=nTitles[i];if(!n||seen.has(n))return;seen.add(n);
-  if(n.startsWith(q))pre.push(s.title);else if(n.includes(q))inc.push(s.title)});
- sugItems=[...pre,...inc].slice(0,8);sugIdx=-1;
+ const seen=new Set(),pre=[],inc=[],cur=songKey(G.song);
+ songs.forEach((s,i)=>{const t=nTitles[i];if(!t||seen.has(t))return;
+  if(narrowed&&songKey(s)!==cur){ // the answer itself always stays in the list
+   if(n.artist&&firstArtist(s.artist)!==n.artist)return;
+   if(n.album&&s.album&&norm(s.album)!==n.album)return;
+  }
+  seen.add(t);
+  if(!q||t.startsWith(q))pre.push(s.title);else if(t.includes(q))inc.push(s.title)});
+ sugItems=[...pre,...inc].slice(0,narrowed?40:8);sugIdx=-1;
  sug.innerHTML=sugItems.map((t,i)=>`<div role="option" data-i="${i}">${esc(t)}</div>`).join("");
  sug.classList.toggle("hide",!sugItems.length);
  $("gt").setAttribute("aria-expanded",String(sugItems.length>0));
@@ -589,6 +640,7 @@ function renderSug(){
 function pickSug(i){$("gt").value=sugItems[i];closeSug();$("gt").focus()}
 function hlSug(){[...sug.children].forEach((c,i)=>{c.classList.toggle("on",i===sugIdx);if(i===sugIdx)c.scrollIntoView({block:"nearest"})})}
 $("gt").addEventListener("input",renderSug);
+$("gt").addEventListener("focus",renderSug); // once narrowed, show that artist's songs without typing
 $("gt").addEventListener("keydown",e=>{
  if(sug.classList.contains("hide"))return;
  if(e.key==="ArrowDown"){e.preventDefault();sugIdx=(sugIdx+1)%sugItems.length;hlSug()}
@@ -788,20 +840,20 @@ $("bUnlimited").onclick=()=>{
 $("bBuiltin").onclick=()=>{if(builtin){songs=merge(songs,builtin);$("prepMsg").textContent="";songsChanged()}};
 $("bSolo").onclick=()=>{mode="solo";net=null;$("homeMsg").textContent="";openPrep()};
 $("bHost").onclick=()=>{
- if(typeof Peer==="undefined"){homeError("Multiplayer couldn’t load. Check your connection.");return}
+ if(typeof mqtt==="undefined"){homeError("Multiplayer couldn’t load. Check your connection.");return}
  mode="versus";$("homeMsg").textContent="";hostRoom();
 };
 $("bJoin").onclick=()=>{
  const code=$("code").value.trim().toUpperCase();
  if(code.length!==4){$("homeMsg").className="status err";$("homeMsg").textContent="Enter the 4-letter room code.";return}
- if(typeof Peer==="undefined"){homeError("Multiplayer couldn’t load. Check your connection.");return}
+ if(typeof mqtt==="undefined"){homeError("Multiplayer couldn’t load. Check your connection.");return}
  mode="versus";$("homeMsg").className="status";$("homeMsg").textContent="Joining…";joinRoom(code);
 };
 $("bStart").onclick=()=>{
  if(mode==="solo"){beginGame($("endless").checked?0:Math.max(1,+$("rounds").value||10),+$("secs").value||30)}
  else hostGo();
 };
-$("bBack").onclick=()=>{if(net&&!net.isHost&&net.conn)try{net.conn.close()}catch(e){}wipe();G={};show("home")};
+$("bBack").onclick=()=>{wipe();G={};show("home")};
 $("bAdd").onclick=()=>addText($("list").value);
 $("bClear").onclick=()=>{songs=[];songsChanged()};
 $("file").onchange=async e=>{const f=e.target.files[0];if(f)addText(await f.text());e.target.value=""};
@@ -811,7 +863,7 @@ $("bEnd").onclick=()=>{
   net.total=net.cur;G.total=net.cur;broadcast({t:"total",n:net.cur});
   $("bEnd").disabled=true;$("bEnd").textContent="Ending after this round…";drawHud();checkRound();return;
  }
- try{net.conn.close()}catch(e){}wipe();G={};show("home");
+ wipe();G={};show("home");
 };
 $("go").onclick=()=>{closeSug();guess()};
 $("skip").onclick=()=>{if(G.song&&!G.result)wrong(false,true)}; // skip = forgo this guess; only the last attempt ends the round
